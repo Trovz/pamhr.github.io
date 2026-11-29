@@ -51,7 +51,6 @@ const money0 = new Intl.NumberFormat('en-US');
 const dateLong = new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
 const dateShort = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 const dateShortYear = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-const dateWeekday = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', weekday: 'short' });
 export const fm = (n) => (n < 0 ? '−' : '') + '₱' + money2.format(Math.abs(n));
 export const fm0 = (n) => '₱' + money0.format(Math.round(n));
 export const D = (s) => new Date(s + 'T00:00:00');
@@ -59,7 +58,6 @@ export const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padSt
 export const todayISO = () => iso(new Date());
 export const fd = (s) => s ? dateLong.format(D(s)) : '—';
 export const fdr = (a, b) => a === b ? fd(a) : `${dateShort.format(D(a))}–${dateShortYear.format(D(b))}`;
-export const fdw = (s) => dateWeekday.format(D(s));
 export const t12 = (t) => {
     if (!t)
         return '—'; const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;

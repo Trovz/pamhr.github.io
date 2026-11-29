@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, isDB, migrateDtr, mins, periodById, periods, r2, seed, workdays } from './domain';
+import { cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, isDB, migrateDtr, mins, periodById, periods, r2, seed, workdays } from './domain';
 
 const emp = (db, id) => db.employees.find((e) => e.id === id);
 
@@ -233,4 +233,19 @@ describe('migrateDtr for saved payroll records', () => {
         migrateDtr(db);
         expect(db.payroll.map((r) => r.lateDed)).toEqual(before);
     });
+});
+
+describe('account recovery codes', () => {
+  it('makes codes in the XXXX-XXXX-XXXX format without look-alike characters', () => {
+    for (let i = 0; i < 50; i++) expect(newRecoveryCode()).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+  });
+  it('makes different codes each time', () => {
+    expect(new Set(Array.from({ length: 100 }, newRecoveryCode)).size).toBe(100);
+  });
+  it('makes temporary passwords of at least 8 characters', () => {
+    expect(newTempPassword().length).toBeGreaterThanOrEqual(8);
+  });
+  it('ignores case, spaces and dashes when comparing a typed code', () => {
+    expect(cleanCode(' ab2c-d3ef-gh4j ')).toBe('AB2CD3EFGH4J');
+  });
 });

@@ -37,6 +37,14 @@ export function isDB(value) {
 }
 export const DOC_TYPES = ['Appointment Papers', 'Personal Data Sheet', 'PRC License / Eligibility', 'Service Record', 'Medical Certificate', 'Oath of Office'];
 export const NAV = [['dashboard', 'Dashboard'], ['employees', 'Employees'], ['leave', 'Leave'], ['dtr', 'DTR'], ['payroll', 'Payroll'], ['account', 'Settings & Account']];
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function randomChars(n) {
+    const bytes = crypto.getRandomValues(new Uint8Array(n));
+    return Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
+}
+export const newRecoveryCode = () => [0, 1, 2].map(() => randomChars(4)).join('-');
+export const newTempPassword = () => randomChars(10);
+export const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 export const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 const money2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const money0 = new Intl.NumberFormat('en-US');

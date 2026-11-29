@@ -9,7 +9,7 @@ import lguLogo from './assets/lgu_logo.png';
 import DashboardPage from './components/dashboard/Page';
 import Dialog from './components/ui/Dialog';
 import NotificationContainer from './components/notifications/Container';
-import { createPayroll, cscLateDays, dtrStatus, migrateDtr, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, loadDB, calcLeaveAccrual, isDB, migrateLeaveApprovals, NAV, nid, periodById, periods, r2, saveDB, seed, sgName, todayISO, t12, workdays, } from './domain';
+import { newRecoveryCode, newTempPassword, cleanCode, createPayroll, cscLateDays, dtrStatus, migrateDtr, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, loadDB, calcLeaveAccrual, isDB, migrateLeaveApprovals, NAV, nid, periodById, periods, r2, saveDB, seed, sgName, todayISO, t12, workdays, } from './domain';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const stampFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -101,6 +101,9 @@ export default function App() {
     const [modal, setModal] = useState(null);
     const [loginError, setLoginError] = useState('');
     const [showPassword, setShowPassword] = useState(false);
+    const [recovering, setRecovering] = useState(false);
+    const [recoveryAttempts, setRecoveryAttempts] = useState(0);
+    const [secret, setSecret] = useState(null);
     const [toasts, setToasts] = useState([]);
     const [preview, setPreview] = useState(null);
     const [restoreCandidate, setRestoreCandidate] = useState(null);
@@ -243,8 +246,46 @@ export default function App() {
             });
             sessionStorage.setItem('pamhr.u', String(found.id));
             setUser(found);
+            setSecret(null);
             setLoginError('');
             go('dashboard');
+            return;
+        }
+        if (type === 'recover') {
+            const target = db.users.find(x => x.username === f.username.trim().toLowerCase());
+            if (recoveryAttempts >= 5) {
+                setLoginError('Too many failed attempts. Reload the page to try again, or ask an administrator to reset your password.');
+                return;
+            }
+            if (!target || !target.recoveryCode || cleanCode(f.code) !== cleanCode(target.recoveryCode)) {
+                setRecoveryAttempts(n => n + 1);
+                setLoginError('The username or recovery code is incorrect.');
+                return;
+            }
+            if (f.next.length < 8 || f.next !== f.confirm) {
+                setLoginError('New passwords must match and be at least 8 characters.');
+                return;
+            }
+            const code = newRecoveryCode();
+            update(copy => {
+                const u = copy.users.find(x => x.id === target.id);
+                u.password = f.next;
+                u.recoveryCode = code;
+                copy.audit.unshift({ id: nid(copy.audit), ts: new Date().toISOString(), user: u.username, action: 'Reset password with recovery code', table: 'UserAccount', detail: u.username });
+                copy.audit = copy.audit.slice(0, 200);
+            });
+            setSecret({ kind: 'recovered', code });
+            setRecovering(false);
+            setLoginError('');
+            return;
+        }
+        if (type === 'recoveryCode') {
+            if (f.current !== activeUser.password)
+                return notify('Recovery code not created', 'The current password is incorrect.', true);
+            const code = newRecoveryCode();
+            update(copy => { copy.users.find(x => x.id === activeUser.id).recoveryCode = code; log(copy, 'Created recovery code', 'UserAccount', activeUser.username); });
+            setSecret({ kind: 'code', code });
+            form.reset();
             return;
         }
         if (type === 'password') {
@@ -759,11 +800,21 @@ export default function App() {
             {printSheet}
         </>;
     };
+    const resetUserPassword = (id) => {
+        if (!onlyAdmin('reset passwords'))
+            return;
+        const pw = newTempPassword();
+        const target = db.users.find(x => x.id === id);
+        update(copy => { copy.users.find(x => x.id === id).password = pw; log(copy, 'Reset user password', 'UserAccount', target.username); });
+        setSecret({ kind: 'temp', username: target.username, password: pw });
+    };
     const settingsPage = () => {
         const tabs = [['account', 'My Account'], ['ref', 'Reference Data'], ['audit', 'Audit Log'], ['data', 'Data']];
         return <><PageTop title="Settings & Account" subtitle="Profile, reference data and audit log" actions={<Button onClick={() => confirm('logout')}>Sign out</Button>} /><Tabs items={tabs} value={settingsTab} onChange={setSettingsTab} />
             {settingsTab === 'account' && <><div className="grid gap-5 xl:grid-cols-2"><Card><CardTitle>Account Information</CardTitle><div className="grid gap-4 p-5 sm:grid-cols-2">{[['Display name', activeUser.name], ['Username', activeUser.username], ['Email', activeUser.email], ['Role', activeUser.role], ['Access scope', 'All departments'], ['Last sign-in', activeUser.lastLogin ? new Date(activeUser.lastLogin).toLocaleString('en-US') : 'This session']].map(([k, v]) => <div key={k}><small className="block text-muted">{k}</small><b>{v}</b></div>)}</div></Card>
-                <Card><CardTitle>Change Password</CardTitle><form onSubmit={handleSubmit} data-form="password" className="grid gap-3 p-5"><Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Field label="New password (8+ characters)" required><Input name="next" type="password" minLength={8} autoComplete="new-password" required /></Field><Field label="Confirm new password" required><Input name="confirm" type="password" autoComplete="new-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">Update password</Button></form></Card></div>
+                <Card><CardTitle>Change Password</CardTitle><form onSubmit={handleSubmit} data-form="password" className="grid gap-3 p-5"><Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Field label="New password (8+ characters)" required><Input name="next" type="password" minLength={8} autoComplete="new-password" required /></Field><Field label="Confirm new password" required><Input name="confirm" type="password" autoComplete="new-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">Update password</Button></form></Card>
+                <Card><CardTitle>Recovery Code</CardTitle><form onSubmit={handleSubmit} data-form="recoveryCode" className="grid gap-3 p-5"><p className="text-sm text-muted">Use this code on the sign-in page if you forget your password. Making a new code cancels the old one.</p>{secret?.kind === 'code' && <Notice kind="info">Your new recovery code is <b className="select-all font-mono tracking-wide">{secret.code}</b>. Write it down now; it will not be shown again.</Notice>}<Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">{activeUser.recoveryCode ? 'Make a new recovery code' : 'Create recovery code'}</Button></form></Card></div>
+                {admins && <Card className="mt-5"><CardTitle>User Accounts</CardTitle>{secret?.kind === 'temp' && <div className="p-5 pb-0"><Notice kind="info">Temporary password for <b>{secret.username}</b>: <b className="select-all font-mono tracking-wide">{secret.password}</b>. Give it to the user and ask them to change it under My Account. It will not be shown again.</Notice></div>}{db.users.map(u => <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm first:border-t-0" key={u.id}><span><b>{u.username}</b> <small className="text-muted">{u.role}</small></span>{u.id !== activeUser.id ? <Button size="small" onClick={() => resetUserPassword(u.id)}>Reset password</Button> : <small className="text-muted">Change your own under My Account</small>}</div>)}</Card>}
                 <Card className="mt-5"><CardTitle>Role and Access</CardTitle><Table headers={['Module', 'Administrator', 'HR Staff']}><>{[['Employees & 201 files', 'Manage', 'Add and edit; cannot delete'], ['Leave management', 'Approve', 'Approve'], ['Daily time record', 'Manage', 'Manage'], ['Payroll', 'Process, finalize, remove', 'Process only'], ['Reference data and audit log', 'Manage', 'View']].map((r, i) => tableRow(<>{cell(r[0])}{cell(<Badge>{r[1]}</Badge>)}{cell(<Badge>{r[2]}</Badge>)}</>, i))}</></Table></Card></>}
             {settingsTab === 'ref' && <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
                 <Card><CardTitle action={admins && <Button size="small" tone="primary" onClick={() => open('department')}>Add</Button>}>Departments</CardTitle>{db.departments.map(d => <div className="flex justify-between border-t border-line px-5 py-3 text-sm" key={d.id}>{d.name}{admins && <Button size="small" onClick={() => open('removeRef', d.id, 'departments')}>Remove</Button>}</div>)}</Card>
@@ -961,6 +1012,21 @@ export default function App() {
                     </div>
                 </section>
                 <section className="flex items-center justify-center p-5 sm:p-8 md:p-10">
+                    {recovering ? (
+                    <form data-form="recover" onSubmit={handleSubmit} className="grid w-full max-w-md gap-4">
+                        <div className="text-center">
+                            <h2 className="text-2xl font-bold">Reset your password</h2>
+                            <p className="mt-1 text-sm text-muted">Enter the recovery code from My Account. If you have no code, ask an administrator to reset your password.</p>
+                        </div>
+                        <Field label="Username" required><Input name="username" autoComplete="username" autoFocus required className="w-full" /></Field>
+                        <Field label="Recovery code" required><Input name="code" autoComplete="off" placeholder="XXXX-XXXX-XXXX" required className="w-full font-mono" /></Field>
+                        <Field label="New password (8+ characters)" required><Input name="next" type="password" minLength={8} autoComplete="new-password" required className="w-full" /></Field>
+                        <Field label="Confirm new password" required><Input name="confirm" type="password" autoComplete="new-password" required className="w-full" /></Field>
+                        {loginError && <Notice kind="error">{loginError}</Notice>}
+                        <Button type="submit" tone="primary" className="w-full">Reset password</Button>
+                        <button type="button" className="justify-self-center text-sm font-semibold text-brand hover:underline" onClick={() => { setRecovering(false); setLoginError(''); }}>Back to sign in</button>
+                    </form>
+                ) : (
                     <form data-form="login" onSubmit={handleSubmit} className="grid w-full max-w-md gap-4">
                         <div className="text-center">
                             <h2 className="text-2xl font-bold">Sign in</h2>
@@ -968,9 +1034,12 @@ export default function App() {
                         </div>
                         <Field label="Username" required><span className="login-input-wrap relative block"><UserRound className="login-input-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" /><Input name="username" autoComplete="username" autoFocus placeholder=" " required className="w-full pl-9" /></span></Field>
                         <Field label="Password" required><span className="login-input-wrap relative block"><Lock className="login-input-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" /><Input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder=" " required className="w-full pl-9 pr-10" /><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(v => !v)} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{showPassword ? <EyeOff aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}</button></span></Field>
+                        {secret?.kind === 'recovered' && <Notice kind="info">Password changed. Your new recovery code is <b className="select-all font-mono tracking-wide">{secret.code}</b>. Write it down now; it will not be shown again. Then sign in with your new password.</Notice>}
                         {loginError && <Notice kind="error">{loginError}</Notice>}
+                        <button type="button" className="justify-self-center text-sm font-semibold text-brand hover:underline" onClick={() => { setRecovering(true); setLoginError(''); setSecret(null); }}>Forgot password?</button>
                         <Button type="submit" tone="primary" className="w-full"><LogIn className="h-4 w-4" aria-hidden="true" />Sign in</Button>
                     </form>
+                )}
                 </section>
             </div>
         </div>;

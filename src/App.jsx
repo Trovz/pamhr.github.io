@@ -451,7 +451,7 @@ export default function App() {
     };
     const doAction = (action, id) => {
         if (action === 'reset') {
-            if (!onlyAdmin('reset demo data'))
+            if (!onlyAdmin('reset data'))
                 return;
             const fresh = seed();
             setDb(fresh);
@@ -459,7 +459,7 @@ export default function App() {
             setUser(fresh.users[0]);
             sessionStorage.setItem('pamhr.u', '1');
             setEmployeeId(null);
-            notify('Demo data reset');
+            notify('Data reset');
             go('dashboard');
             return;
         }
@@ -616,7 +616,7 @@ export default function App() {
             { label: 'Active Employees', value: active, hint: `${db.departments.length} departments` },
             { label: 'Pending Leave Requests', value: pending.length, hint: `${db.overtime.filter(o => o.status === 'Pending').length} overtime pending for CTO` },
             { label: `DTR · ${periodById(payPeriod).label}`, value: periodDtr.length, hint: `${Math.max(0, active - periodDtr.length)} active employees not recorded` },
-            { label: `Payroll · ${period.label}`, value: fm0(payroll.reduce((s, r) => s + r.net, 0)), hint: `Demo rates · ${payroll.length} records · net pay` },
+            { label: `Payroll · ${period.label}`, value: fm0(payroll.reduce((s, r) => s + r.net, 0)), hint: `${payroll.length} records · net pay` },
         ];
         const pendingLeaves = pending.map(leave => ({
             id: leave.id,
@@ -706,7 +706,7 @@ export default function App() {
         const cto = db.overtime.filter(o => o.status === 'Approved').reduce((s, o) => s + o.cto, 0);
         const chosen = employee(creditEmployee) || employees[0];
         const employeeCredits = credits(chosen.id);
-        const creditsBlock = <Card><CardTitle action={admins && <Button size="small" onClick={() => open('leaveAccrual', chosen.id)}>Configure VL / SL</Button>}>Leave Credits</CardTitle><div className="p-4"><Select value={chosen.id} onChange={(e) => setCreditEmployee(+e.target.value)} options={employeeOptions()} /></div><div className="border-b border-line px-5 pb-3"><Notice kind="warning">VL and SL accrue at 1.25 days per completed month after a verified opening balance date. Approved leave after that date is deducted automatically. Unconfigured balances are not official.</Notice></div>{employeeCredits.map(x => <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={x.type.id}><span>{x.type.name}{x.accrualType && <small className="ml-2 text-muted">{x.configured ? `as of ${fd(x.credit.balanceAsOf)}` : x.credit.total > 0 ? 'Demo' : 'Not configured'}</small>}</span><b>{x.total} / {x.used}</b></div>)}<div className="flex justify-between border-t border-line px-5 py-3 text-sm"><b>Total remaining</b><b>{r2(employeeCredits.reduce((s, x) => s + x.remaining, 0))} days</b></div></Card>;
+        const creditsBlock = <Card><CardTitle action={admins && <Button size="small" onClick={() => open('leaveAccrual', chosen.id)}>Configure VL / SL</Button>}>Leave Credits</CardTitle><div className="p-4"><Select value={chosen.id} onChange={(e) => setCreditEmployee(+e.target.value)} options={employeeOptions()} /></div><div className="border-b border-line px-5 pb-3"><Notice kind="warning">VL and SL accrue at 1.25 days per completed month after a verified opening balance date. Approved leave after that date is deducted automatically. Unconfigured balances are not official.</Notice></div>{employeeCredits.map(x => <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={x.type.id}><span>{x.type.name}{x.accrualType && <small className="ml-2 text-muted">{x.configured ? `as of ${fd(x.credit.balanceAsOf)}` : 'Not configured'}</small>}</span><b>{x.total} / {x.used}</b></div>)}<div className="flex justify-between border-t border-line px-5 py-3 text-sm"><b>Total remaining</b><b>{r2(employeeCredits.reduce((s, x) => s + x.remaining, 0))} days</b></div></Card>;
         const requests = db.leaves.filter(l => !leaveFilter || l.status === leaveFilter).sort((a, b) => b.start.localeCompare(a.start));
         const overtime = db.overtime.slice().sort((a, b) => b.date.localeCompare(a.date));
         return <><PageTop title="Leave Management" subtitle="Leave requests · approval · leave credits · overtime (CTO)" actions={<><Button onClick={() => open('overtime')}>Add Overtime</Button><Button tone="primary" onClick={() => open('leave')}>New Leave Request</Button></>} />
@@ -760,7 +760,7 @@ export default function App() {
         </>;
     };
     const settingsPage = () => {
-        const tabs = [['account', 'My Account'], ['ref', 'Reference Data'], ['audit', 'Audit Log'], ['data', 'Demo Data']];
+        const tabs = [['account', 'My Account'], ['ref', 'Reference Data'], ['audit', 'Audit Log'], ['data', 'Data']];
         return <><PageTop title="Settings & Account" subtitle="Profile, reference data and audit log" actions={<Button onClick={() => confirm('logout')}>Sign out</Button>} /><Tabs items={tabs} value={settingsTab} onChange={setSettingsTab} />
             {settingsTab === 'account' && <><div className="grid gap-5 xl:grid-cols-2"><Card><CardTitle>Account Information</CardTitle><div className="grid gap-4 p-5 sm:grid-cols-2">{[['Display name', activeUser.name], ['Username', activeUser.username], ['Email', activeUser.email], ['Role', activeUser.role], ['Access scope', 'All departments'], ['Last sign-in', activeUser.lastLogin ? new Date(activeUser.lastLogin).toLocaleString('en-US') : 'This session']].map(([k, v]) => <div key={k}><small className="block text-muted">{k}</small><b>{v}</b></div>)}</div></Card>
                 <Card><CardTitle>Change Password</CardTitle><form onSubmit={handleSubmit} data-form="password" className="grid gap-3 p-5"><Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Field label="New password (8+ characters)" required><Input name="next" type="password" minLength={8} autoComplete="new-password" required /></Field><Field label="Confirm new password" required><Input name="confirm" type="password" autoComplete="new-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">Update password</Button></form></Card></div>
@@ -781,7 +781,7 @@ export default function App() {
                         <div className="flex flex-wrap gap-2"><Button tone="danger" onClick={restoreBackup}>Restore and replace current data</Button><Button onClick={() => { setRestoreCandidate(null); setRestoreFilename(''); }}>Cancel</Button></div>
                     </div>}
                 </div></Card>
-                <Card><CardTitle>Demo Data</CardTitle><div className="grid max-w-xl gap-4 p-5"><p className="text-sm text-muted">Everything you add here is saved in this browser only. Resetting restores the sample LGU Pamplona records.</p><Button tone="danger" className="justify-self-start" onClick={() => confirm('reset')}>Reset demo data</Button></div></Card>
+                <Card><CardTitle>Data</CardTitle><div className="grid max-w-xl gap-4 p-5"><p className="text-sm text-muted">Everything you add here is saved in this browser only. Resetting restores the sample LGU Pamplona records.</p><Button tone="danger" className="justify-self-start" onClick={() => confirm('reset')}>Reset data</Button></div></Card>
             </div>}
         </>;
     };
@@ -789,7 +789,7 @@ export default function App() {
         if (!modal)
             return null;
         if (modal.type === 'confirm') {
-            const titleMap = { deleteEmployee: 'Delete employee?', deleteLeave: 'Remove leave request?', deleteDtr: 'Remove DTR record?', deletePayroll: 'Remove payroll record?', finalize: 'Finalize this pay period?', reset: 'Reset demo data?', logout: 'Sign out?' };
+            const titleMap = { deleteEmployee: 'Delete employee?', deleteLeave: 'Remove leave request?', deleteDtr: 'Remove DTR record?', deletePayroll: 'Remove payroll record?', finalize: 'Finalize this pay period?', reset: 'Reset data?', logout: 'Sign out?' };
             const warning = { deleteEmployee: 'This permanently removes the employee and their 201 file, leave, DTR and payroll records. This action cannot be undone.', deleteLeave: 'This permanently removes the leave request. Approved leave credits are returned.', deleteDtr: 'This permanently removes the days and late time for this pay period. Payroll deductions may change.', deletePayroll: 'This permanently removes the payroll record and payslip for this period.', finalize: `Finalizing ${periodById(payPeriod).label} locks its payroll. Records can no longer be added, processed or removed for this period.`, reset: 'This replaces everything in this browser with the original sample data. This action cannot be undone.', logout: 'You will need to sign in again to continue using the system.' };
             const entity = modal.id ? employee(modal.id) : null;
             return <Dialog title={titleMap[modal.extra] || 'Confirm action'} subtitle="Review before continuing." onClose={() => setModal(null)}>
@@ -842,7 +842,7 @@ export default function App() {
                     <Notice>Enter HR-verified VL and SL balances as of the selected date. The opening balances must already include approved leave through that date. From then on, the app adds 1.25 days per completed month and deducts approved leave after that date, including the portion of a request that overlaps it. Check service eligibility and any interruptions with HR.</Notice>
                     <Field label="Opening balance date" required><Input name="balanceAsOf" type="date" max={todayISO()} defaultValue={vl?.balanceAsOf || todayISO()} required /></Field>
                     <div className="grid gap-3 sm:grid-cols-2"><Field label="Vacation Leave opening balance (days)" required><Input name="vl" type="number" min="0" step="0.01" defaultValue={Number.isFinite(vl?.openingBalance) ? vl.openingBalance : ''} required /></Field><Field label="Sick Leave opening balance (days)" required><Input name="sl" type="number" min="0" step="0.01" defaultValue={Number.isFinite(sl?.openingBalance) ? sl.openingBalance : ''} required /></Field></div>
-                    <Notice kind="warning">Do not use the current demo totals as opening balances. The balance must include approved leave through the selected date; the app will deduct later leave from its retained request records.</Notice>
+                    <Notice kind="warning">Do not use the current totals as opening balances. The balance must include approved leave through the selected date; the app will deduct later leave from its retained request records.</Notice>
                 </>, 'Save balances');
                 break;
             }

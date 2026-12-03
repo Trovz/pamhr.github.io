@@ -1129,7 +1129,11 @@ export default function App() {
                 </section>
             </div>
         </div>;
+<<<<<<< HEAD
     const content = page === 'dashboard' ? dashboard() : page === 'employees' ? (employeeId ? profile() : employeeList()) : page === 'leave' ? leavePage() : page === 'dtr' ? dtrPage() : page === 'payroll' ? payrollPage() : page === 'reports' ? reportsPage() : page === 'account' ? accountPage() : settingsPage();
+=======
+    const content = page === 'dashboard' ? dashboard() : page === 'employees' ? (employeeId ? profile() : employeeList()) : page === 'leave' ? leavePage() : page === 'dtr' ? dtrPage() : page === 'payroll' ? payrollPage() : page === 'reports' ? reportsPage() : settingsPage();
+>>>>>>> d5942ca (Add Reports page and holiday management)
     return <>
         <div className={classes('min-h-screen md:grid', collapsed ? 'md:grid-cols-[76px_minmax(0,1fr)]' : 'md:grid-cols-[250px_minmax(0,1fr)]')}>
             {mobileNav && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setMobileNav(false)} />}

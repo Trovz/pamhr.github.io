@@ -36,7 +36,11 @@ export function isDB(value) {
             && (approval.approvedByUserId === null || userIds.has(approval.approvedByUserId)));
 }
 export const DOC_TYPES = ['Appointment Papers', 'Personal Data Sheet', 'PRC License / Eligibility', 'Service Record', 'Medical Certificate', 'Oath of Office'];
+<<<<<<< HEAD
 export const NAV = [['dashboard', 'Dashboard'], ['employees', 'Employees'], ['leave', 'Leave'], ['dtr', 'DTR'], ['payroll', 'Payroll'], ['reports', 'Reports'], ['account', 'Account'], ['settings', 'Settings']];
+=======
+export const NAV = [['dashboard', 'Dashboard'], ['employees', 'Employees'], ['leave', 'Leave'], ['dtr', 'DTR'], ['payroll', 'Payroll'], ['reports', 'Reports'], ['account', 'Settings & account']];
+>>>>>>> d5942ca (Add Reports page and holiday management)
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function randomChars(n) {
     const bytes = crypto.getRandomValues(new Uint8Array(n));

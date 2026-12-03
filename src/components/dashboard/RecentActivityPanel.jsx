@@ -18,10 +18,10 @@ export default function RecentActivityPanel({ activities, onViewAll }) {
   }));
 
   return (
-    <DashboardPanel action={action} title="Recent Activity">
+    <DashboardPanel action={action} title="Recent activity">
       <DashboardTable
         emptyMessage="Activity appears here as you add, approve or remove records."
-        headers={['User', 'Action', 'Table', 'Time']}
+        headers={['User', 'Action', 'Record', 'Time']}
         rows={rows}
       />
     </DashboardPanel>

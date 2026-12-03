@@ -15,9 +15,9 @@ export default function PendingLeavePanel({ leaves, onViewAll, onReview }) {
   const rows = leaves.slice(0, 6).map(leave => ({
     id: leave.id,
     cells: [
-      leave.employeeName,
-      leave.leaveType,
-      leave.dateRange,
+      <span className="whitespace-nowrap">{leave.employeeName}</span>,
+      <span className="whitespace-nowrap">{leave.leaveType}</span>,
+      <span className="whitespace-nowrap">{leave.dateRange}</span>,
       leave.days,
       <button
         className="rounded border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink hover:border-brand hover:bg-interactive-hover hover:text-interactive-hover-text"
@@ -31,7 +31,7 @@ export default function PendingLeavePanel({ leaves, onViewAll, onReview }) {
   }));
 
   return (
-    <DashboardPanel action={action} title="Pending Leave Requests">
+    <DashboardPanel action={action} title="Pending leave requests">
       <DashboardTable
         emptyMessage="No pending requests."
         headers={['Employee', 'Leave type', 'Dates', 'Days', '']}

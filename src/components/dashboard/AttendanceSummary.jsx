@@ -2,7 +2,7 @@ import DashboardPanel from './Panel';
 
 export default function AttendanceSummary({ counts, employeeTotal }) {
   return (
-    <DashboardPanel title="Attendance This Period">
+    <DashboardPanel title="Attendance this period">
       <div className="flex flex-1 flex-col justify-center gap-6 p-5">
         {Object.entries(counts).map(([label, count]) => (
           <div className="flex items-center gap-3 text-sm" key={label}>

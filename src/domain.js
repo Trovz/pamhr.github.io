@@ -36,7 +36,7 @@ export function isDB(value) {
             && (approval.approvedByUserId === null || userIds.has(approval.approvedByUserId)));
 }
 export const DOC_TYPES = ['Appointment Papers', 'Personal Data Sheet', 'PRC License / Eligibility', 'Service Record', 'Medical Certificate', 'Oath of Office'];
-export const NAV = [['dashboard', 'Dashboard'], ['employees', 'Employees'], ['leave', 'Leave'], ['dtr', 'DTR'], ['payroll', 'Payroll'], ['account', 'Settings & Account']];
+export const NAV = [['dashboard', 'Dashboard'], ['employees', 'Employees'], ['leave', 'Leave'], ['dtr', 'DTR'], ['payroll', 'Payroll'], ['reports', 'Reports'], ['account', 'Account'], ['settings', 'Settings']];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function randomChars(n) {
     const bytes = crypto.getRandomValues(new Uint8Array(n));
@@ -233,6 +233,54 @@ export function migrateDtr(db) {
     const kept = db.dtr.filter(d => d.date === undefined && d.periodId !== undefined);
     db.dtr = [...kept, ...groups.values()].map((d, i) => ({ ...d, id: i + 1 }));
     return db;
+}
+export function holidayLocked(db, date) {
+    const p = periods().find(x => date >= x.start && date <= x.end);
+    return Boolean(p && db.periodStatus[p.id] === 'Finalized');
+}
+export function resyncDtrForDate(db, date) {
+    const p = periods().find(x => date >= x.start && date <= x.end);
+    if (!p || db.periodStatus[p.id] === 'Finalized')
+        return 0;
+    const total = workdays(db, p.start, p.end);
+    let changed = 0;
+    db.dtr.filter(r => r.periodId === p.id).forEach(r => {
+        const present = Math.max(0, total - r.absent);
+        if (present !== r.present) {
+            r.present = present;
+            changed++;
+        }
+    });
+    return changed;
+}
+const deptGroups = (db) => [...db.departments.map(d => ({ id: d.id, name: d.name })), { id: null, name: 'No department' }];
+const inDept = (db, e, g) => g.id === null ? !db.departments.some(d => d.id === e.deptId) : e.deptId === g.id;
+const rateOf = (db, e) => db.salaryGrades.find(s => s.id === e.sgId)?.rate ?? 0;
+export function reportHeadcount(db) {
+    const rows = deptGroups(db).map(g => {
+        const es = db.employees.filter(e => inDept(db, e, g)), active = es.filter(e => e.status === 'Active');
+        return { dept: g.name, active: active.length, inactive: es.length - active.length, total: es.length, avgRate: active.length ? r2(active.reduce((n, e) => n + rateOf(db, e), 0) / active.length) : 0 };
+    }).filter(r => r.total > 0);
+    const active = db.employees.filter(e => e.status === 'Active');
+    return { rows, totals: { active: active.length, inactive: db.employees.length - active.length, total: db.employees.length, avgRate: active.length ? r2(active.reduce((n, e) => n + rateOf(db, e), 0) / active.length) : 0 } };
+}
+export function reportAttendance(db, periodId) {
+    const rows = deptGroups(db).map(g => {
+        const es = db.employees.filter(e => e.status === 'Active' && inDept(db, e, g)), recs = db.dtr.filter(d => d.periodId === periodId && es.some(e => e.id === d.empId));
+        return { dept: g.name, employees: es.length, recorded: recs.length, present: recs.reduce((n, d) => n + d.present, 0), absent: recs.reduce((n, d) => n + d.absent, 0), lateMin: recs.reduce((n, d) => n + d.lateMin, 0) };
+    }).filter(r => r.employees > 0);
+    const sum = (k) => rows.reduce((n, r) => n + r[k], 0);
+    return { rows, totals: { employees: sum('employees'), recorded: sum('recorded'), present: sum('present'), absent: sum('absent'), lateMin: sum('lateMin') } };
+}
+export function reportPayroll(db, periodId) {
+    const recs = db.payroll.filter(r => r.periodId === periodId);
+    const rows = deptGroups(db).map(g => {
+        const mine = recs.filter(r => { const e = db.employees.find(x => x.id === r.empId); return e && inDept(db, e, g); });
+        const gross = r2(mine.reduce((n, r) => n + r.gross, 0)), net = r2(mine.reduce((n, r) => n + r.net, 0));
+        return { dept: g.name, employees: mine.length, gross, deductions: r2(gross - net), net };
+    }).filter(r => r.employees > 0);
+    const gross = r2(rows.reduce((n, r) => n + r.gross, 0)), net = r2(rows.reduce((n, r) => n + r.net, 0));
+    return { rows, totals: { employees: rows.reduce((n, r) => n + r.employees, 0), gross, deductions: r2(gross - net), net } };
 }
 export function workdays(db, a, b) {
     let n = 0;

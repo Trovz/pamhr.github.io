@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, isDB, migrateDtr, mins, periodById, periods, r2, seed, workdays } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, isDB, migrateDtr, mins, periodById, periods, r2, seed, workdays } from './domain';
 
 const emp = (db, id) => db.employees.find((e) => e.id === id);
 
@@ -247,5 +247,58 @@ describe('account recovery codes', () => {
   });
   it('ignores case, spaces and dashes when comparing a typed code', () => {
     expect(cleanCode(' ab2c-d3ef-gh4j ')).toBe('AB2CD3EFGH4J');
+  });
+});
+
+describe('holidays', () => {
+  const base = () => { const db = seed(); db.holidays = []; db.periodStatus = {}; db.dtr = [{ id: 1, empId: 1, periodId: '2026-10-a', present: workdays(db, '2026-10-01', '2026-10-15'), absent: 0, lateMin: 0 }]; return db; };
+  it('reduces recorded present days when a weekday holiday is added to an open period', () => {
+    const db = base();
+    const before = db.dtr[0].present;
+    db.holidays.push({ id: 1, date: '2026-10-08', name: 'Test holiday' });
+    expect(resyncDtrForDate(db, '2026-10-08')).toBe(1);
+    expect(db.dtr[0].present).toBe(before - 1);
+  });
+  it('does not change a weekend date, and never goes below zero', () => {
+    const db = base();
+    db.holidays.push({ id: 1, date: '2026-10-10', name: 'Saturday' });
+    expect(resyncDtrForDate(db, '2026-10-10')).toBe(0);
+  });
+  it('leaves a finalized period alone and reports it as locked', () => {
+    const db = base();
+    db.periodStatus['2026-10-a'] = 'Finalized';
+    db.holidays.push({ id: 1, date: '2026-10-08', name: 'Test holiday' });
+    expect(holidayLocked(db, '2026-10-08')).toBe(true);
+    expect(resyncDtrForDate(db, '2026-10-08')).toBe(0);
+    expect(holidayLocked(db, '2026-10-20')).toBe(false);
+  });
+});
+
+describe('reports', () => {
+  const db = seed();
+  it('headcount counts every employee exactly once', () => {
+    const { rows, totals } = reportHeadcount(db);
+    expect(totals.total).toBe(db.employees.length);
+    expect(rows.reduce((n, r) => n + r.total, 0)).toBe(db.employees.length);
+    expect(totals.active + totals.inactive).toBe(totals.total);
+  });
+  it('payroll by department adds up to the payroll records of the period', () => {
+    const recs = db.payroll.filter(r => r.periodId === '2026-10-a');
+    const { rows, totals } = reportPayroll(db, '2026-10-a');
+    expect(totals.employees).toBe(recs.length);
+    expect(totals.net).toBeCloseTo(recs.reduce((n, r) => n + r.net, 0), 2);
+    expect(totals.gross - totals.deductions).toBeCloseTo(totals.net, 2);
+    expect(rows.reduce((n, r) => n + r.net, 0)).toBeCloseTo(totals.net, 2);
+  });
+  it('attendance totals match the DTR records of the period', () => {
+    const recs = db.dtr.filter(d => d.periodId === '2026-10-a');
+    const { totals } = reportAttendance(db, '2026-10-a');
+    expect(totals.present).toBe(recs.reduce((n, d) => n + d.present, 0));
+    expect(totals.absent).toBe(recs.reduce((n, d) => n + d.absent, 0));
+    expect(totals.lateMin).toBe(recs.reduce((n, d) => n + d.lateMin, 0));
+  });
+  it('returns empty reports for a period with no records', () => {
+    expect(reportPayroll(db, '2027-09-b').rows).toEqual([]);
+    expect(reportAttendance(db, '2027-09-b').totals.recorded).toBe(0);
   });
 });

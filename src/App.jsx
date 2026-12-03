@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-    CalendarCheck, Check, CheckCircle, CircleAlert, Clock, Copy, Download, Eye,
+    BarChart3, CalendarCheck, Check, CheckCircle, CircleAlert, Clock, Copy, Download, Eye,
     Info, LayoutDashboard, List, Lock, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Pencil,
     EyeOff, Plus, Printer, RefreshCw, RotateCcw, Trash2, TriangleAlert, UserRound, Users, WalletCards, X,
 } from 'lucide-react';
@@ -9,7 +9,7 @@ import lguLogo from './assets/lgu_logo.png';
 import DashboardPage from './components/dashboard/Page';
 import Dialog from './components/ui/Dialog';
 import NotificationContainer from './components/notifications/Container';
-import { newRecoveryCode, newTempPassword, cleanCode, createPayroll, cscLateDays, dtrStatus, migrateDtr, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, loadDB, calcLeaveAccrual, isDB, migrateLeaveApprovals, NAV, nid, periodById, periods, r2, saveDB, seed, sgName, todayISO, workdays, } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, newRecoveryCode, newTempPassword, cleanCode, createPayroll, cscLateDays, dtrStatus, migrateDtr, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, loadDB, calcLeaveAccrual, isDB, migrateLeaveApprovals, NAV, nid, periodById, periods, r2, saveDB, seed, sgName, todayISO, workdays, } from './domain';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const recordLabel = (t) => { const w = String(t || '').replace(/([a-z])([A-Z])/g, '$1 $2').split(' '); return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' '); };
@@ -79,6 +79,7 @@ const icons = {
     leave: CalendarCheck,
     dtr: Clock,
     payroll: WalletCards,
+    reports: BarChart3,
     account: UserRound,
 };
 export default function App() {
@@ -97,6 +98,8 @@ export default function App() {
     const [creditEmployee, setCreditEmployee] = useState(3);
     const [dtrPeriod, setDtrPeriod] = useState('2026-10-a');
     const [payPeriod, setPayPeriod] = useState('2026-10-a');
+    const [reportTab, setReportTab] = useState('headcount');
+    const [reportPeriod, setReportPeriod] = useState('2026-10-a');
     const [payrollId, setPayrollId] = useState(null);
     const [settingsTab, setSettingsTab] = useState('account');
     const [modal, setModal] = useState(null);
@@ -476,6 +479,23 @@ export default function App() {
             notify(`${type} added`);
             return;
         }
+        if (type === 'holiday') {
+            if (!onlyAdmin('manage holidays'))
+                return;
+            const name = f.name.trim();
+            if (db.holidays.some(h => h.date === f.date))
+                return notify('Holiday exists', `${fd(f.date)} is already listed as ${db.holidays.find(h => h.date === f.date).name}.`, true);
+            if (holidayLocked(db, f.date))
+                return notify('Period is finalized', 'A holiday cannot be added to a finalized payroll period, because it would change its working days.', true);
+            update(copy => {
+                copy.holidays.push({ id: nid(copy.holidays), date: f.date, name });
+                resyncDtrForDate(copy, f.date);
+                log(copy, 'Added holiday', 'Holiday', `${name}, ${f.date}`);
+            });
+            setModal(null);
+            notify('Holiday added', `${name}, ${fd(f.date)}. Recorded DTR days for that period were updated. Process payroll again if it was already processed.`);
+            return;
+        }
         if (type === 'department' || type === 'position') {
             if (type === 'department' && db.departments.some(d => d.name.toLowerCase() === f.name.trim().toLowerCase()))
                 return notify('Department exists', 'That department is already listed.', true);
@@ -801,6 +821,51 @@ export default function App() {
             {printSheet}
         </>;
     };
+    const reportsPage = () => {
+        const period = periodById(reportPeriod) || periods()[0];
+        const lateText = (m) => `${Math.floor(m / 60)} h ${m % 60} m`;
+        const periodic = reportTab === 'attendance' || reportTab === 'payroll';
+        let report;
+        if (reportTab === 'headcount') {
+            const { rows, totals } = reportHeadcount(db);
+            report = { title: 'Employees by department', note: 'Active and inactive employees with the average monthly rate of the active ones.', headers: ['Department', 'Active', 'Inactive', 'Total', 'Average monthly rate'], rows: rows.map(r => [r.dept, r.active, r.inactive, r.total, fm(r.avgRate)]), foot: ['All departments', totals.active, totals.inactive, totals.total, fm(totals.avgRate)] };
+        }
+        else if (reportTab === 'leave') {
+            const active = employees.filter(e => e.status === 'Active');
+            const rows = active.map(e => [ename(e), get('departments', e.deptId)?.name ?? 'No department', ...credits(e.id).map(c => c.accrualType && !c.configured ? 'Not set' : c.remaining)]);
+            report = { title: 'Leave balances', note: 'Remaining leave days of active employees. "Not set" means the verified opening balance has not been entered.', headers: ['Employee', 'Department', ...db.leaveTypes.map(t => t.name)], rows };
+        }
+        else if (reportTab === 'attendance') {
+            const { rows, totals } = reportAttendance(db, period.id);
+            report = { title: 'Attendance by department', note: `Daily time records for ${period.label}.`, headers: ['Department', 'Active employees', 'DTR recorded', 'Days present', 'Days absent', 'Late'], rows: rows.map(r => [r.dept, r.employees, r.recorded, r.present, r.absent, lateText(r.lateMin)]), foot: ['All departments', totals.employees, totals.recorded, totals.present, totals.absent, lateText(totals.lateMin)] };
+        }
+        else {
+            const { rows, totals } = reportPayroll(db, period.id);
+            report = { title: 'Payroll by department', note: `Processed payroll for ${period.label}.`, headers: ['Department', 'Employees', 'Gross pay', 'Deductions', 'Net pay'], rows: rows.map(r => [r.dept, r.employees, fm(r.gross), fm(r.deductions), fm(r.net)]), foot: ['All departments', totals.employees, fm(totals.gross), fm(totals.deductions), fm(totals.net)] };
+        }
+        const copyReport = () => {
+            const q = (v) => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+            const text = [report.headers, ...report.rows, ...(report.foot ? [report.foot] : [])].map(r => r.map(q).join(',')).join('\n');
+            navigator.clipboard?.writeText(text).then(() => notify('CSV copied', `${report.title} copied to the clipboard.`)).catch(() => notify('Clipboard unavailable', 'Please allow clipboard access.', true));
+        };
+        const printSheet = createPortal(<div className="print-sheet print-report">
+            <div className="print-head"><img src={lguLogo} alt="" /><div><b>LGU Pamplona, Camarines Sur</b><span>Municipal Human Resource Office</span></div></div>
+            <h1>{report.title.toUpperCase()}</h1>
+            {periodic && <p className="print-period">For the period {period.label}</p>}
+            <table><thead><tr>{report.headers.map(h => <th key={h}>{h}</th>)}</tr></thead>
+                <tbody>{report.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td className={j === 0 ? 'left' : ''} key={j}>{c}</td>)}</tr>)}</tbody>
+                {report.foot && <tfoot><tr>{report.foot.map((c, j) => <td className={j === 0 ? 'left' : ''} key={j}>{c}</td>)}</tr></tfoot>}</table>
+            <p className="print-date">Printed {fd(todayISO())}</p>
+        </div>, document.getElementById('print-root'));
+        return <><PageTop title="Reports" subtitle="Summaries across employees, departments, leave, attendance and payroll" actions={<><Button onClick={() => window.print()}>Print</Button><Button onClick={copyReport}>Copy as CSV</Button></>} />
+            <Tabs items={[['headcount', 'Headcount'], ['leave', 'Leave balances'], ['attendance', 'Attendance'], ['payroll', 'Payroll']]} value={reportTab} onChange={setReportTab} />
+            {periodic && <div className="mb-4"><Select className="control w-full sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setReportPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /></div>}
+            <Card><CardTitle>{report.title}</CardTitle><p className="px-5 py-3 text-sm text-muted">{report.note}</p>
+                {report.rows.length ? <Table headers={report.headers}>{report.rows.map((r, i) => tableRow(<>{r.map((c, j) => cell(c))}</>, i))}{report.foot && tableRow(<>{report.foot.map((c, j) => cell(<b>{c}</b>))}</>, 'total')}</Table> : <Empty>{periodic ? 'No records for this period yet.' : 'No employees yet. Add employees to see this report.'}</Empty>}
+            </Card>
+            {printSheet}
+        </>;
+    };
     const resetUserPassword = (id) => {
         if (!onlyAdmin('reset passwords'))
             return;
@@ -818,6 +883,7 @@ export default function App() {
             {settingsTab === 'ref' && <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
                 <Card><CardTitle action={admins && <Button size="small" tone="primary" onClick={() => open('department')}>Add</Button>}>Departments</CardTitle>{db.departments.map(d => <div className="flex justify-between border-t border-line px-5 py-3 text-sm" key={d.id}>{d.name}{admins && <Button size="small" onClick={() => open('removeRef', d.id, 'departments')}>Remove</Button>}</div>)}</Card>
                 <Card><CardTitle action={admins && <Button size="small" tone="primary" onClick={() => open('position')}>Add</Button>}>Positions</CardTitle>{db.positions.map(d => <div className="flex justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={d.id}><span>{d.title} <small className="text-muted">{d.item}</small></span>{admins && <Button size="small" onClick={() => open('removeRef', d.id, 'positions')}>Remove</Button>}</div>)}</Card>
+                <Card><CardTitle action={admins && <Button size="small" tone="primary" onClick={() => open('holiday')}>Add</Button>}>Holidays</CardTitle>{db.holidays.length ? [...db.holidays].sort((a, b) => a.date.localeCompare(b.date)).map(h => <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={h.id}><span>{h.name} <small className="text-muted">{fd(h.date)}</small></span>{admins && <Button size="small" onClick={() => open('removeHoliday', h.id)}>Remove</Button>}</div>) : <Empty>No holidays yet. Add the national and local holidays so working days are counted correctly.</Empty>}</Card>
                 <Card><CardTitle>Salary grades</CardTitle>{db.salaryGrades.map(s => <div className="flex justify-between border-t border-line px-5 py-3 text-sm" key={s.id}><span>SG-{s.grade} · Step {s.step}</span><b>{fm(s.rate)}</b></div>)}</Card>
             </div>}
             {settingsTab === 'audit' && <Card><CardTitle>Audit log</CardTitle>{db.audit.length ? <Table headers={['Time', 'User', 'Action', 'Record', 'Detail']}>{db.audit.map(a => tableRow(<>{cell(stampFmt.format(new Date(a.ts)))}{cell(a.user)}{cell(a.action)}{cell(recordLabel(a.table))}{cell(a.detail || '')}</>, a.id))}</Table> : <Empty>No activity recorded yet.</Empty>}</Card>}
@@ -978,6 +1044,23 @@ export default function App() {
                 title = 'Remove record?';
                 content = <><p className="mb-5 text-sm">This permanently removes the selected record.</p><div className="flex justify-end gap-2"><Button onClick={() => setModal(null)}>Cancel</Button><Button tone="danger" onClick={() => doAction('removeRecord', modal.id)}>Remove</Button></div></>;
                 break;
+            case 'holiday':
+                title = 'Add holiday';
+                content = form('holiday', <><Field label="Date" required><Input name="date" type="date" required /></Field><Field label="Holiday name" required><Input name="name" required /></Field></>, 'Add holiday');
+                break;
+            case 'removeHoliday':
+                title = 'Remove holiday?';
+                content = <><p className="mb-5 text-sm">Working days are counted again for that date. This cannot be done for a finalized payroll period.</p><div className="flex justify-end gap-2"><Button onClick={() => setModal(null)}>Cancel</Button><Button tone="danger" onClick={() => {
+                    if (!onlyAdmin('manage holidays'))
+                        return;
+                    const h = db.holidays.find(x => x.id === modal.id);
+                    if (h && holidayLocked(db, h.date))
+                        return notify('Period is finalized', 'A holiday cannot be removed from a finalized payroll period, because it would change its working days.', true);
+                    update(copy => { copy.holidays = copy.holidays.filter(x => x.id !== modal.id); if (h) resyncDtrForDate(copy, h.date); log(copy, 'Removed holiday', 'Holiday', h ? `${h.name}, ${h.date}` : ''); });
+                    setModal(null);
+                    notify('Holiday removed');
+                }}>Remove</Button></div></>;
+                break;
             case 'removeRef':
                 title = 'Remove reference data?';
                 content = <><p className="mb-5 text-sm">This removes the selected value from reference data.</p><div className="flex justify-end gap-2"><Button onClick={() => setModal(null)}>Cancel</Button><Button tone="danger" onClick={() => {
@@ -1042,7 +1125,7 @@ export default function App() {
                 </section>
             </div>
         </div>;
-    const content = page === 'dashboard' ? dashboard() : page === 'employees' ? (employeeId ? profile() : employeeList()) : page === 'leave' ? leavePage() : page === 'dtr' ? dtrPage() : page === 'payroll' ? payrollPage() : settingsPage();
+    const content = page === 'dashboard' ? dashboard() : page === 'employees' ? (employeeId ? profile() : employeeList()) : page === 'leave' ? leavePage() : page === 'dtr' ? dtrPage() : page === 'payroll' ? payrollPage() : page === 'reports' ? reportsPage() : settingsPage();
     return <>
         <div className={classes('min-h-screen md:grid', collapsed ? 'md:grid-cols-[76px_minmax(0,1fr)]' : 'md:grid-cols-[250px_minmax(0,1fr)]')}>
             {mobileNav && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setMobileNav(false)} />}

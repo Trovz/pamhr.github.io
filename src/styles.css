@@ -160,6 +160,11 @@ h1, h2, h3 { letter-spacing: -0.01em; }
   .print-sheet th { white-space: nowrap; }
   .print-sheet th:nth-child(3), .print-sheet th:nth-child(4), .print-sheet th:nth-child(5), .print-sheet th:nth-child(6) { white-space: normal; }
   .print-sheet tfoot td { font-weight: 700; background: #f2f2f2; }
+  .print-report table { table-layout: auto; }
+  .print-report th, .print-report td { width: auto !important; padding: 4px 6px; font-size: 9pt; white-space: normal; }
+  .print-report th:first-child, .print-report td:first-child { text-align: left; }
+  .print-report td { white-space: nowrap; }
+  .print-report td:first-child { white-space: normal; }
   .print-sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 36px; text-align: center; break-inside: avoid; }
   .print-sign .line { display: block; height: 28px; margin-bottom: 3px; border-bottom: 1px solid #000; }
   .print-date { margin-top: 14px; font-size: 7pt; text-align: right; }

@@ -996,7 +996,7 @@ export default function App() {
     };
     if (!activeUser)
         return <div className="login-screen-bg flex min-h-screen items-center justify-center p-4 sm:p-8">
-            <div className="grid w-full max-w-5xl overflow-hidden rounded-md border border-line bg-card shadow-card md:grid-cols-2">
+            <div className="grid w-full max-w-5xl overflow-hidden rounded-md border border-line bg-card shadow-login md:grid-cols-2">
                 <section className="login-brand-panel flex min-h-[250px] flex-col justify-center px-6 py-8 sm:px-10 md:min-h-[560px] md:px-12 lg:px-16">
                     <div className="mx-auto w-full max-w-lg">
                         <div className="flex items-center gap-4">

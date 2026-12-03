@@ -1001,8 +1001,9 @@ export default function App() {
                 <section className="login-brand-panel flex min-h-[250px] flex-col justify-center px-6 py-8 sm:px-10 md:min-h-[560px] md:px-12 lg:px-16">
                     <div className="mx-auto w-full max-w-lg">
                         <div className="flex items-center gap-4">
-                            {logoVisible && <button type="button" className="shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" aria-label="Hide LGU Pamplona logo" title="Hide logo" onClick={() => setLogoVisible(false)}><img src={lguLogo} alt="LGU Pamplona seal" className="h-16 w-16 rounded-full bg-white object-contain p-1 sm:h-20 sm:w-20" /></button>}
-                            <div><h1 className="text-2xl font-bold tracking-tight sm:text-3xl">PamHR</h1><p className="text-sm text-side-muted">LGU Pamplona, Camarines Sur</p></div>
+                        <img src={lguLogo} alt="LGU Pamplona seal" className="h-16 w-16 shrink-0 rounded-full bg-white object-contain p-1 sm:h-20 sm:w-20" />                           
+                        
+                        <div><h1 className="text-2xl font-bold tracking-tight sm:text-3xl">PamHR</h1><p className="text-sm text-side-muted">LGU Pamplona, Camarines Sur</p></div>
                         </div>
                         <div className="mt-8 sm:mt-12">
                             <h2 className="text-2xl font-bold leading-tight sm:text-3xl">Human Resource Information Management System</h2>

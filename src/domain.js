@@ -202,6 +202,29 @@ export function createPayroll(db, e, p, by) {
     db.payroll.push(r);
     return r;
 }
+
+export function autoCreatePayrollDrafts(db, asOf = todayISO()) {
+    let created = 0;
+    const active = db.employees.filter((employee) => employee.status === 'Active');
+
+    periods().forEach((period) => {
+        if (period.end >= asOf || db.periodStatus[period.id] === 'Finalized')
+            return;
+
+        const recorded = db.dtr.filter((record) => record.periodId === period.id);
+        if (recorded.length !== active.length)
+            return;
+
+        active.forEach((employee) => {
+            if (db.payroll.some((record) => record.empId === employee.id && record.periodId === period.id))
+                return;
+            createPayroll(db, employee, period, 'System');
+            created++;
+        });
+    });
+
+    return created;
+}
 export function cscLateDays(totalMinutes) {
     const m = Math.max(0, Math.floor(Number(totalMinutes) || 0)), hours = Math.floor(m / 60), rest = m % 60;
     return (hours * 125 + Math.max(0, Math.ceil(25 * rest / 12 - 0.5))) / 1000;

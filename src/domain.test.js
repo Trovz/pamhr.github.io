@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, isDB, migrateDtr, mins, periodById, periods, r2, seed, workdays } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, isDB, migrateDtr, mins, periodById, periods, r2, seed, workdays, autoCreatePayrollDrafts } from './domain';
 
 const emp = (db, id) => db.employees.find((e) => e.id === id);
 
@@ -16,6 +16,46 @@ describe('periods', () => {
     expect(new Set(list.map((p) => p.id)).size).toBe(list.length);
     expect(list.find((p) => p.id === '2027-02-b').end).toBe('2027-02-28');
     expect(list.find((p) => p.id === '2026-12-b').end).toBe('2026-12-31');
+  });
+});
+
+describe('automatic payroll drafts', () => {
+  it('does not create drafts while active employees are missing DTR', () => {
+    const db = seed();
+    db.dtr = [];
+    expect(autoCreatePayrollDrafts(db, '2026-11-16')).toBe(0);
+  });
+
+  it('creates drafts for completed periods only when DTR is complete', () => {
+    const db = seed();
+    db.dtr = [];
+    const period = periodById('2026-10-b');
+    const active = db.employees.filter((employee) => employee.status === 'Active');
+    active.forEach((employee, index) => {
+      db.dtr.push({
+        id: index + 1,
+        empId: employee.id,
+        periodId: period.id,
+        present: workdays(db, period.start, period.end),
+        absent: 0,
+        lateMin: 0,
+      });
+    });
+
+    const created = autoCreatePayrollDrafts(db, '2026-11-16');
+    expect(created).toBe(active.length);
+    expect(autoCreatePayrollDrafts(db, '2026-11-16')).toBe(0);
+  });
+
+  it('does not create drafts for finalized periods', () => {
+    const db = seed();
+    db.periodStatus['2026-10-b'] = 'Finalized';
+    db.dtr = [];
+    const period = periodById('2026-10-b');
+    db.employees.filter((employee) => employee.status === 'Active').forEach((employee, index) => {
+      db.dtr.push({ id: index + 1, empId: employee.id, periodId: period.id, present: workdays(db, period.start, period.end), absent: 0, lateMin: 0 });
+    });
+    expect(autoCreatePayrollDrafts(db, '2026-11-16')).toBe(0);
   });
 });
 

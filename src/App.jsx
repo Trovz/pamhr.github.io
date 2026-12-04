@@ -9,7 +9,7 @@ import lguLogo from './assets/lgu_logo.png';
 import DashboardPage from './components/dashboard/Page';
 import Dialog from './components/ui/Dialog';
 import NotificationContainer from './components/notifications/Container';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, newRecoveryCode, newTempPassword, cleanCode, createPayroll, cscLateDays, dtrStatus, migrateDtr, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, loadDB, calcLeaveAccrual, isDB, migrateLeaveApprovals, NAV, nid, periodById, periods, r2, saveDB, seed, sgName, todayISO, workdays, } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, newRecoveryCode, newTempPassword, cleanCode, createPayroll, autoCreatePayrollDrafts, cscLateDays, dtrStatus, migrateDtr, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, loadDB, calcLeaveAccrual, isDB, migrateLeaveApprovals, NAV, nid, periodById, periods, r2, saveDB, seed, sgName, todayISO, workdays, } from './domain';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const recordLabel = (t) => { const w = String(t || '').replace(/([a-z])([A-Z])/g, '$1 $2').split(' '); return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' '); };
@@ -137,6 +137,24 @@ export default function App() {
         return { type: t, credit: c, total, used, configured, accrualType, remaining: r2(total - used) };
     });
     useEffect(() => { saveDB(db); }, [db]);
+    useEffect(() => {
+        setDb(old => {
+            const copy = structuredClone(old);
+            const created = autoCreatePayrollDrafts(copy);
+            if (!created)
+                return old;
+            copy.audit.unshift({
+                id: nid(copy.audit),
+                ts: new Date().toISOString(),
+                user: 'System',
+                action: 'Created payroll drafts automatically',
+                table: 'Payroll',
+                detail: `${created} records created; requires review and finalization`,
+            });
+            copy.audit = copy.audit.slice(0, 200);
+            return copy;
+        });
+    }, []);
     useEffect(() => {
         const onHash = () => {
             const key = location.hash.slice(1); if (NAV.some(n => n[0] === key)) {
@@ -690,7 +708,7 @@ export default function App() {
         const period = periodById(payPeriod), payroll = db.payroll.filter(r => r.periodId === payPeriod);
         const stats = [
             { label: 'Pending leave requests', value: pending.length, hint: `${db.overtime.filter(o => o.status === 'Pending').length} overtime pending for CTO` },
-            { label: `DTR for ${periodById(payPeriod).label}`, value: periodDtr.length, hint: `${Math.max(0, active - periodDtr.length)} active employees not recorded` },
+            { label: `DTR for ${periodById(payPeriod).label}`, value: periodDtr.length, hint: `${Math.max(0, active - periodDtr.length)} active employees missing DTR — payroll draft blocked` },
             { label: 'Active employees', value: active, hint: `${db.departments.length} departments` },
             { label: `Payroll for ${period.label}`, value: fm0(payroll.reduce((s, r) => s + r.net, 0)), hint: `${payroll.length} records, net pay` },
         ];

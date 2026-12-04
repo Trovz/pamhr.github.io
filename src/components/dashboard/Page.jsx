@@ -6,6 +6,7 @@ import RecentActivityPanel from './RecentActivityPanel';
 
 export default function DashboardPage({
   userName,
+  userRole,
   stats,
   attendanceCounts,
   activeEmployees,
@@ -20,8 +21,13 @@ export default function DashboardPage({
     <>
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
+          <p className="mb-1 text-sm font-semibold text-brand">
+            Welcome, {userName}
+          </p>
           <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-          <p className="mt-1 text-sm text-muted">{userName}, Municipal HR Office</p>
+          <p className="mt-1 text-sm text-muted">
+            {userRole}, Municipal HR Office
+          </p>
         </div>
         <button
           className="inline-flex items-center justify-center gap-2 rounded border border-brand bg-brand px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"

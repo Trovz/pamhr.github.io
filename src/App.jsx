@@ -729,6 +729,7 @@ export default function App() {
 
         return <DashboardPage
             userName={activeUser.name}
+            userRole={activeUser.role}
             stats={stats}
             attendanceCounts={statusCounts}
             activeEmployees={active}

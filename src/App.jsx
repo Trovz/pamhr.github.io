@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
     BarChart3, CalendarCheck, Check, CheckCircle, CircleAlert, Clock, Copy, Download, Eye,
-    Info, LayoutDashboard, List, Lock, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Pencil,
+    Info, LayoutDashboard, List, Lock, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Pencil, Settings,
     EyeOff, Plus, Printer, RefreshCw, RotateCcw, Trash2, TriangleAlert, UserRound, Users, WalletCards, X,
 } from 'lucide-react';
 import lguLogo from './assets/lgu_logo.png';
@@ -80,6 +80,7 @@ const icons = {
     dtr: Clock,
     payroll: WalletCards,
     reports: BarChart3,
+    settings: Settings,
     account: UserRound,
 };
 export default function App() {
@@ -140,13 +141,23 @@ export default function App() {
         const onHash = () => {
             const key = location.hash.slice(1); if (NAV.some(n => n[0] === key)) {
                 setPage(key);
+                if (key === 'account')
+                    setSettingsTab('account');
+                else if (key === 'settings')
+                    setSettingsTab('ref');
                 if (key !== 'employees')
                     setEmployeeId(null);
             }
         };
         window.addEventListener('hashchange', onHash);
-        if (NAV.some(n => n[0] === location.hash.slice(1)))
-            setPage(location.hash.slice(1));
+        if (NAV.some(n => n[0] === location.hash.slice(1))) {
+            const key = location.hash.slice(1);
+            setPage(key);
+            if (key === 'account')
+                setSettingsTab('account');
+            else if (key === 'settings')
+                setSettingsTab('ref');
+        }
         return () => window.removeEventListener('hashchange', onHash);
     }, []);
     const update = (fn) => setDb(old => { const copy = structuredClone(old); fn(copy); return copy; });
@@ -219,6 +230,10 @@ export default function App() {
         setMobileNav(false);
         if (tab)
             setSettingsTab(tab);
+        else if (next === 'account')
+            setSettingsTab('account');
+        else if (next === 'settings')
+            setSettingsTab('ref');
         if (location.hash !== `#${next}`)
             location.hash = next;
         window.scrollTo(0, 0);
@@ -704,7 +719,7 @@ export default function App() {
             onAddEmployee={() => open('employee')}
             onViewAllLeave={() => go('leave')}
             onReviewLeave={id => open('review', id)}
-            onViewAudit={() => go('account', 'audit')}
+            onViewAudit={() => go('settings', 'audit')}
         />;
     };
     const employeeList = () => {
@@ -874,19 +889,20 @@ export default function App() {
         setSecret({ kind: 'temp', username: target.username, password: pw });
     };
     const settingsPage = () => {
-        const tabs = [['account', 'My account'], ['ref', 'Reference data'], ['audit', 'Audit log'], ['data', 'Data']];
-        return <><PageTop title="Settings & account" subtitle="Profile, reference data and audit log" actions={<Button onClick={() => confirm('logout')}>Sign out</Button>} /><Tabs items={tabs} value={settingsTab} onChange={setSettingsTab} />
-            {settingsTab === 'account' && <><div className="grid gap-5 xl:grid-cols-2"><div className="grid content-start gap-5"><Card><CardTitle>Account information</CardTitle><div className="grid gap-4 p-5 sm:grid-cols-2">{[['Display name', activeUser.name], ['Username', activeUser.username], ['Email', activeUser.email], ['Role', activeUser.role], ['Access scope', 'All departments'], ['Last sign-in', activeUser.lastLogin ? new Date(activeUser.lastLogin).toLocaleString('en-US') : 'This session']].map(([k, v]) => <div key={k}><small className="block text-muted">{k}</small><b>{v}</b></div>)}</div></Card><Card><CardTitle>Recovery code</CardTitle><form onSubmit={handleSubmit} data-form="recoveryCode" className="grid gap-3 p-5"><p className="text-sm text-muted">Use this code on the sign-in page if you forget your password. Making a new code cancels the old one.</p>{secret?.kind === 'code' && <Notice kind="info">Your new recovery code is <b className="select-all font-mono tracking-wide">{secret.code}</b>. Write it down now; it will not be shown again.</Notice>}<Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">{activeUser.recoveryCode ? 'Make a new recovery code' : 'Create recovery code'}</Button></form></Card></div><div className="grid content-start gap-5"><Card><CardTitle>Change password</CardTitle><form onSubmit={handleSubmit} data-form="password" className="grid gap-3 p-5"><Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Field label="New password (8+ characters)" required><Input name="next" type="password" minLength={8} autoComplete="new-password" required /></Field><Field label="Confirm new password" required><Input name="confirm" type="password" autoComplete="new-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">Update password</Button></form></Card></div></div>
+        const accountView = page === 'account';
+        const tabs = accountView ? [] : [['ref', 'Reference data'], ['audit', 'Audit log'], ['data', 'Data']];
+        return <><PageTop title={accountView ? 'Account' : 'Settings'} subtitle={accountView ? 'Profile, password and account access' : 'Reference data, audit log and backups'} actions={<Button onClick={() => confirm('logout')}>Sign out</Button>} />{tabs.length > 0 && <Tabs items={tabs} value={settingsTab} onChange={setSettingsTab} />}
+            {(accountView || settingsTab === 'account') && <><div className="grid gap-5 xl:grid-cols-2"><div className="grid content-start gap-5"><Card><CardTitle>Account information</CardTitle><div className="grid gap-4 p-5 sm:grid-cols-2">{[['Display name', activeUser.name], ['Username', activeUser.username], ['Email', activeUser.email], ['Role', activeUser.role], ['Access scope', 'All departments'], ['Last sign-in', activeUser.lastLogin ? new Date(activeUser.lastLogin).toLocaleString('en-US') : 'This session']].map(([k, v]) => <div key={k}><small className="block text-muted">{k}</small><b>{v}</b></div>)}</div></Card><Card><CardTitle>Recovery code</CardTitle><form onSubmit={handleSubmit} data-form="recoveryCode" className="grid gap-3 p-5"><p className="text-sm text-muted">Use this code on the sign-in page if you forget your password. Making a new code cancels the old one.</p>{secret?.kind === 'code' && <Notice kind="info">Your new recovery code is <b className="select-all font-mono tracking-wide">{secret.code}</b>. Write it down now; it will not be shown again.</Notice>}<Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">{activeUser.recoveryCode ? 'Make a new recovery code' : 'Create recovery code'}</Button></form></Card></div><div className="grid content-start gap-5"><Card><CardTitle>Change password</CardTitle><form onSubmit={handleSubmit} data-form="password" className="grid gap-3 p-5"><Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Field label="New password (8+ characters)" required><Input name="next" type="password" minLength={8} autoComplete="new-password" required /></Field><Field label="Confirm new password" required><Input name="confirm" type="password" autoComplete="new-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">Update password</Button></form></Card></div></div>
                 {admins && <Card className="mt-5"><CardTitle>User accounts</CardTitle>{secret?.kind === 'temp' && <div className="p-5 pb-0"><Notice kind="info">Temporary password for <b>{secret.username}</b>: <b className="select-all font-mono tracking-wide">{secret.password}</b>. Give it to the user and ask them to change it under My Account. It will not be shown again.</Notice></div>}{db.users.map(u => <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm first:border-t-0" key={u.id}><span><b>{u.username}</b> <small className="text-muted">{u.role}</small></span>{u.id !== activeUser.id ? <Button size="small" onClick={() => resetUserPassword(u.id)}>Reset password</Button> : <small className="text-muted">Change your own under My Account</small>}</div>)}</Card>}
                 <Card className="mt-5"><CardTitle>Role and access</CardTitle><Table headers={['Module', 'Administrator', 'HR Staff']}><>{[['Employees & 201 files', 'Manage', 'Add and edit; cannot delete'], ['Leave management', 'Approve', 'Approve'], ['Daily time record', 'Manage', 'Manage'], ['Payroll', 'Process, finalize, remove', 'Process only'], ['Reference data and audit log', 'Manage', 'View']].map((r, i) => tableRow(<>{cell(r[0])}{cell(<Badge>{r[1]}</Badge>)}{cell(<Badge>{r[2]}</Badge>)}</>, i))}</></Table></Card></>}
-            {settingsTab === 'ref' && <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+            {!accountView && settingsTab === 'ref' && <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
                 <Card><CardTitle action={admins && <Button size="small" tone="primary" onClick={() => open('department')}>Add</Button>}>Departments</CardTitle>{db.departments.map(d => <div className="flex justify-between border-t border-line px-5 py-3 text-sm" key={d.id}>{d.name}{admins && <Button size="small" onClick={() => open('removeRef', d.id, 'departments')}>Remove</Button>}</div>)}</Card>
                 <Card><CardTitle action={admins && <Button size="small" tone="primary" onClick={() => open('position')}>Add</Button>}>Positions</CardTitle>{db.positions.map(d => <div className="flex justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={d.id}><span>{d.title} <small className="text-muted">{d.item}</small></span>{admins && <Button size="small" onClick={() => open('removeRef', d.id, 'positions')}>Remove</Button>}</div>)}</Card>
                 <Card><CardTitle action={admins && <Button size="small" tone="primary" onClick={() => open('holiday')}>Add</Button>}>Holidays</CardTitle>{db.holidays.length ? [...db.holidays].sort((a, b) => a.date.localeCompare(b.date)).map(h => <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={h.id}><span>{h.name} <small className="text-muted">{fd(h.date)}</small></span>{admins && <Button size="small" onClick={() => open('removeHoliday', h.id)}>Remove</Button>}</div>) : <Empty>No holidays yet. Add the national and local holidays so working days are counted correctly.</Empty>}</Card>
                 <Card><CardTitle>Salary grades</CardTitle>{db.salaryGrades.map(s => <div className="flex justify-between border-t border-line px-5 py-3 text-sm" key={s.id}><span>SG-{s.grade} · Step {s.step}</span><b>{fm(s.rate)}</b></div>)}</Card>
             </div>}
-            {settingsTab === 'audit' && <Card><CardTitle>Audit log</CardTitle>{db.audit.length ? <Table headers={['Time', 'User', 'Action', 'Record', 'Detail']}>{db.audit.map(a => tableRow(<>{cell(stampFmt.format(new Date(a.ts)))}{cell(a.user)}{cell(a.action)}{cell(recordLabel(a.table))}{cell(a.detail || '')}</>, a.id))}</Table> : <Empty>No activity recorded yet.</Empty>}</Card>}
-            {settingsTab === 'data' && <div className="grid gap-5">
+            {!accountView && settingsTab === 'audit' && <Card><CardTitle>Audit log</CardTitle>{db.audit.length ? <Table headers={['Time', 'User', 'Action', 'Record', 'Detail']}>{db.audit.map(a => tableRow(<>{cell(stampFmt.format(new Date(a.ts)))}{cell(a.user)}{cell(a.action)}{cell(recordLabel(a.table))}{cell(a.detail || '')}</>, a.id))}</Table> : <Empty>No activity recorded yet.</Empty>}</Card>}
+            {!accountView && settingsTab === 'data' && <div className="grid gap-5">
                 <Card><CardTitle>Backup and restore</CardTitle><div className="grid max-w-2xl gap-4 p-5">
                     <Notice kind="warning">Backups contain sensitive employee records and account passwords in an unencrypted JSON file. Save them only in a secure, access-controlled location. Restoring replaces all data currently stored in this browser.</Notice>
                     <p className="text-sm text-muted">Backups are JSON files and can be restored in PamHR. Only valid PamHR v2 files are accepted. Restoring signs you out.</p>
@@ -1124,7 +1140,7 @@ export default function App() {
                 </section>
             </div>
         </div>;
-    const content = page === 'dashboard' ? dashboard() : page === 'employees' ? (employeeId ? profile() : employeeList()) : page === 'leave' ? leavePage() : page === 'dtr' ? dtrPage() : page === 'payroll' ? payrollPage() : page === 'reports' ? reportsPage() : settingsPage();
+    const content = page === 'dashboard' ? dashboard() : page === 'employees' ? (employeeId ? profile() : employeeList()) : page === 'leave' ? leavePage() : page === 'dtr' ? dtrPage() : page === 'payroll' ? payrollPage() : page === 'reports' ? reportsPage() : (page === 'settings' || page === 'account') ? settingsPage() : settingsPage();
     return <>
         <div className={classes('min-h-screen md:grid', collapsed ? 'md:grid-cols-[76px_minmax(0,1fr)]' : 'md:grid-cols-[250px_minmax(0,1fr)]')}>
             {mobileNav && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setMobileNav(false)} />}

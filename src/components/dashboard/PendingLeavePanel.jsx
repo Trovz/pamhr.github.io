@@ -35,7 +35,7 @@ export default function PendingLeavePanel({ leaves, onViewAll, onReview }) {
     <DashboardPanel action={action} title="Pending leave requests">
       <DashboardTable
         emptyMessage="No pending requests."
-        headers={['Employee', 'Dates', 'Leave type', 'Days', '']}
+        headers={['Employee', 'Dates', 'Leave type', 'Days', 'Action']}
         rows={rows}
       />
     </DashboardPanel>

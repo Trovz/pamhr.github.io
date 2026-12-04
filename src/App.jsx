@@ -749,7 +749,7 @@ export default function App() {
                 <Select value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })} options={[['', 'Type: All'], ...db.types.map(d => [d.id, d.name])]} />
                 <Select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} options={[['', 'Status: All'], ['Active', 'Status: Active'], ['Inactive', 'Status: Inactive']]} />
             </div>
-            <Card>{list.length ? <Table headers={['Employee', 'Position', 'Department', 'Type', 'Salary grade', 'Date hired', 'Status', '']}>{list.map(e => {
+            <Card>{list.length ? <Table headers={['Employee', 'Position', 'Department', 'Type', 'Salary grade', 'Date hired', 'Status', 'Action']}>{list.map(e => {
                 const onLeave = db.leaves.some(l => l.empId === e.id && l.status === 'Approved' && l.start <= todayISO() && l.end >= todayISO());
                 return tableRow(<>
                     {cell(<Person employee={e} />, 'min-w-[220px]')}
@@ -759,7 +759,10 @@ export default function App() {
                     {cell(sgName(db, e.sgId), 'whitespace-nowrap')}
                     {cell(fd(e.hired), 'whitespace-nowrap')}
                     {cell(<Badge>{onLeave ? 'On Leave' : e.status}</Badge>)}
-                    {cell(rowActions(<Button size="small" onClick={(ev) => { ev.stopPropagation(); open('employee', e.id); }}>Edit</Button>, <Button size="small" tone="ghost" className="!text-danger" aria-label={`Delete ${ename(e)}`} title="Delete employee" onClick={(ev) => { ev.stopPropagation(); confirm('deleteEmployee', e.id); }}><Trash2 aria-hidden="true" className="h-3.5 w-3.5" /></Button>))}
+                    {cell(rowActions(
+                        <Button size="small" aria-label={`Edit ${ename(e)}`} title="Edit employee" onClick={(ev) => { ev.stopPropagation(); open('employee', e.id); }}>Edit</Button>,
+                        <Button size="small" tone="ghost" className="!text-danger" aria-label={`Delete ${ename(e)}`} title="Delete employee" onClick={(ev) => { ev.stopPropagation(); confirm('deleteEmployee', e.id); }}>Delete</Button>
+                    ))}
                 </>, e.id, () => showEmployee(e.id));
             })}</Table> : <Empty>No employees match these filters. Clear the search or add a new employee.</Empty>}</Card>
         </>;
@@ -791,7 +794,7 @@ export default function App() {
             const rows = db.promotions.filter(x => x.empId === e.id).sort((a, b) => b.date.localeCompare(a.date));
             body = <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open('promotion', e.id)}>Record promotion</Button>}>Promotion history</CardTitle>{rows.length ? <Table headers={['Date', 'From position', 'To position', 'From grade', 'To grade']}>{rows.map(r => tableRow(<>{cell(fd(r.date))}{cell(r.oldPos)}{cell(r.newPos)}{cell(r.oldSg)}{cell(r.newSg)}</>, r.id))}</Table> : <Empty>No promotions recorded.</Empty>}</Card>;
         }
-        return <><PageTop title="Employee profile" subtitle={<><button className="text-brand" onClick={() => setEmployeeId(null)}>Employees</button> › {e.no}</>} actions={<><Button onClick={() => open('employee', e.id)}>Edit</Button><Button tone="primary" onClick={() => open('promotion', e.id)}>Record promotion</Button></>} />
+        return <><PageTop title="Employee profile" subtitle={<><button className="text-brand" onClick={() => setEmployeeId(null)}>Employees</button> › {e.no}</>} actions={<><Button aria-label={`Edit ${ename(e)}`} title="Edit employee" onClick={() => open('employee', e.id)}>Edit</Button><Button tone="primary" onClick={() => open('promotion', e.id)}>Record promotion</Button></>} />
             <Card className="mb-5"><div className="flex flex-wrap items-center gap-4 p-5"><span className="avatar h-14 w-14 text-lg">{ini(e)}</span><div className="min-w-[190px] flex-1"><h2 className="text-xl font-bold">{ename(e)}</h2><p className="text-sm text-muted">{get('positions', e.posId)?.title} · {get('departments', e.deptId)?.name}</p><div className="mt-2 flex gap-2"><Badge>{e.status}</Badge><Badge>{get('types', e.typeId)?.name}</Badge>{e.rhu && <Badge>RHU Personnel · Hazard Pay</Badge>}</div></div><div className="grid grid-cols-2 gap-4 text-sm lg:grid-cols-4"><div><small className="block text-muted">Employee no.</small><b>{e.no}</b></div><div><small className="block text-muted">Date hired</small><b>{fd(e.hired)}</b></div><div><small className="block text-muted">Salary grade</small><b>{sgName(db, e.sgId)}</b></div><div><small className="block text-muted">Monthly rate</small><b>{fm(salary?.rate || 0)}</b></div></div></div></Card>
             <Tabs items={tabItems} value={profileTab} onChange={setProfileTab} />{body}
         </>;

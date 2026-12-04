@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-    BarChart3, CalendarCheck, Check, CheckCircle, CircleAlert, Clock, Copy, Download, Eye,
-    Info, LayoutDashboard, List, Lock, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Pencil, Settings,
+    BarChart3, Briefcase, CalendarCheck, Check, CheckCircle, CircleAlert, Clock, Copy, Database, Download, Eye, FolderOpen,
+    Info, KeyRound, LayoutDashboard, List, Lock, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Pencil, ScrollText, Settings, ShieldCheck,
     EyeOff, Plus, Printer, RefreshCw, RotateCcw, Trash2, TriangleAlert, UserRound, Users, WalletCards, X,
 } from 'lucide-react';
 import lguLogo from './assets/lgu_logo.png';
@@ -40,7 +40,35 @@ function Card({ children, className = '' }) {
     return <section className={classes('min-w-0 overflow-hidden rounded-md border border-line bg-card shadow-card ', className)}>{children}</section>;
 }
 function CardTitle({ children, action }) {
-    return <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4"><h2 className="text-sm font-bold">{children}</h2>{action}</div>;
+    const titleIcons = {
+        'Account information': UserRound,
+        'Recovery code': KeyRound,
+        'Change password': Lock,
+        'User accounts': Users,
+        'Role and access': ShieldCheck,
+        'Departments': Briefcase,
+        'Positions': Briefcase,
+        'Holidays': CalendarCheck,
+        'Salary grades': BarChart3,
+        'Audit log': ScrollText,
+        'Backup and restore': Database,
+        'Data': Database,
+        'Leave requests': CalendarCheck,
+        'Leave credits': CalendarCheck,
+        'Overtime and CTO': Clock,
+        'Payroll register': WalletCards,
+        'Payslip': WalletCards,
+        'Education': Briefcase,
+        'Eligibility': ShieldCheck,
+        'Work experience': Briefcase,
+        'Promotion history': BarChart3,
+        'Employees by department': Users,
+        'Leave balances': CalendarCheck,
+        'Attendance by department': Clock,
+        'Payroll by department': WalletCards,
+    };
+    const Icon = typeof children === 'string' ? titleIcons[children] : null;
+    return <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4"><h2 className="inline-flex items-center gap-2 text-sm font-bold">{Icon && <Icon aria-hidden="true" className="h-4 w-4 text-brand" />}{children}</h2>{action}</div>;
 }
 function Field({ label, name, required, children, className = '' }) {
     return <label className={classes('grid min-w-0 gap-1.5 text-sm font-medium text-ink', className)}><span>{label}{required && <b className="ml-1 text-danger">*</b>}</span>{children || <input className="control" name={name} required={required} />}</label>;
@@ -67,7 +95,18 @@ function Stat({ label, value, hint, children, className = '' }) {
     return <Card className={classes('px-5 py-4', className)}><div className="text-xs font-medium text-muted">{label}</div><div className="mt-1 text-2xl font-bold tracking-tight">{value}</div><div className="mt-1 text-xs text-muted">{hint}</div>{children}</Card>;
 }
 function PageTop({ title, subtitle, actions }) {
-    return <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-bold tracking-tight">{title}</h1><p className="mt-1 text-sm text-muted">{subtitle}</p></div><div className="flex flex-wrap gap-2">{actions}</div></div>;
+    const pageIcons = {
+        Employees: Users,
+        'Employee profile': UserRound,
+        'Leave management': CalendarCheck,
+        'Daily time record': Clock,
+        Payroll: WalletCards,
+        Reports: BarChart3,
+        Account: UserRound,
+        Settings: Settings,
+    };
+    const Icon = pageIcons[title];
+    return <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h1 className="inline-flex items-center gap-2 text-2xl font-bold tracking-tight">{Icon && <Icon aria-hidden="true" className="h-6 w-6 text-brand" />}{title}</h1><p className="mt-1 text-sm text-muted">{subtitle}</p></div><div className="flex flex-wrap gap-2">{actions}</div></div>;
 }
 function Tabs({ items, value, onChange }) {
     return <div role="tablist" className="mb-5 flex gap-1 overflow-x-auto border-b border-line">{items.map(([id, label]) => <button key={id} role="tab" aria-selected={value === id} onClick={() => onChange(id)} className={classes('whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold', value === id ? 'border-brand text-brand' : 'border-transparent text-muted hover:bg-interactive-hover hover:text-interactive-hover-text')}>{label}</button>)}</div>;
@@ -776,14 +815,14 @@ export default function App() {
         let body;
         if (profileTab === 'info')
             body = <div className="grid gap-5 xl:grid-cols-2">
-                <div className="grid content-start gap-5"><Card><CardTitle>Personal information</CardTitle>{info([['Full name', ename(e)], ['Birthdate', fd(e.birth)], ['Sex', e.sex], ['Civil status', e.civil], ['Contact no.', e.contact], ['Email', e.email], ['Address', e.address]])}</Card>
-                    <Card><CardTitle>Employment details</CardTitle>{info([['Department', get('departments', e.deptId)?.name], ['Position', get('positions', e.posId)?.title], ['Plantilla item no.', get('positions', e.posId)?.item], ['Employment type', get('types', e.typeId)?.name], ['Work schedule', get('schedules', e.schedId)?.name], ['Employment status', e.status], ['RHU Personnel (hazard pay)', e.rhu ? 'Yes' : 'No']])}</Card></div>
-                <div className="grid content-start gap-5"><Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => setProfileTab('docs')}>Manage</Button>}>201 File Documents</CardTitle>{db.docs.filter(d => d.empId === e.id).map(d => <div className="flex items-center justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={d.type}>{d.type}<Badge>{d.date ? 'On file' : 'Missing'}</Badge></div>)}</Card>
-                    <Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => { setCreditEmployee(e.id); go('leave'); }}>View</Button>}>Leave credits</CardTitle>{credits(e.id).map(x => <div className="flex justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={x.type.id}>{x.type.name}<b>{x.remaining} / {x.credit.total} days</b></div>)}</Card></div>
+                <div className="grid content-start gap-5"><Card><CardTitle><span className="inline-flex items-center gap-2"><UserRound aria-hidden="true" className="h-4 w-4 text-brand" />Personal information</span></CardTitle>{info([['Full name', ename(e)], ['Birthdate', fd(e.birth)], ['Sex', e.sex], ['Civil status', e.civil], ['Contact no.', e.contact], ['Email', e.email], ['Address', e.address]])}</Card>
+                    <Card><CardTitle><span className="inline-flex items-center gap-2"><Briefcase aria-hidden="true" className="h-4 w-4 text-brand" />Employment details</span></CardTitle>{info([['Department', get('departments', e.deptId)?.name], ['Position', get('positions', e.posId)?.title], ['Plantilla item no.', get('positions', e.posId)?.item], ['Employment type', get('types', e.typeId)?.name], ['Work schedule', get('schedules', e.schedId)?.name], ['Employment status', e.status], ['RHU Personnel (hazard pay)', e.rhu ? 'Yes' : 'No']])}</Card></div>
+                <div className="grid content-start gap-5"><Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => setProfileTab('docs')}>Manage</Button>}><span className="inline-flex items-center gap-2"><FolderOpen aria-hidden="true" className="h-4 w-4 text-brand" />201 File Documents</span></CardTitle>{db.docs.filter(d => d.empId === e.id).map(d => <div className="flex items-center justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={d.type}>{d.type}<Badge>{d.date ? 'On file' : 'Missing'}</Badge></div>)}</Card>
+                    <Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => { setCreditEmployee(e.id); go('leave'); }}>View</Button>}><span className="inline-flex items-center gap-2"><CalendarCheck aria-hidden="true" className="h-4 w-4 text-brand" />Leave credits</span></CardTitle>{credits(e.id).map(x => <div className="flex justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={x.type.id}>{x.type.name}<b>{x.remaining} / {x.credit.total} days</b></div>)}</Card></div>
             </div>;
         else if (profileTab === 'docs') {
             const rows = db.docs.filter(d => d.empId === e.id);
-            body = <Card><CardTitle>201 File Documents</CardTitle>{rows.length ? <Table headers={['Document', 'Status', 'Date filed', 'Action']}>{rows.map(d => tableRow(<>{cell(d.type)}{cell(<Badge>{d.date ? 'On file' : 'Missing'}</Badge>)}{cell(fd(d.date))}{cell(<Button size="small" onClick={() => open('doc', e.id, d.type)}>{d.date ? 'Mark missing' : 'Mark as filed today'}</Button>)}</>, d.type))}</Table> : <Empty>No documents configured.</Empty>}</Card>;
+            body = <Card><CardTitle><span className="inline-flex items-center gap-2"><FolderOpen aria-hidden="true" className="h-4 w-4 text-brand" />201 File Documents</span></CardTitle>{rows.length ? <Table headers={['Document', 'Status', 'Date filed', 'Action']}>{rows.map(d => tableRow(<>{cell(d.type)}{cell(<Badge>{d.date ? 'On file' : 'Missing'}</Badge>)}{cell(fd(d.date))}{cell(<Button size="small" onClick={() => open('doc', e.id, d.type)}>{d.date ? 'Mark missing' : 'Mark as filed today'}</Button>)}</>, d.type))}</Table> : <Empty>No documents configured.</Empty>}</Card>;
         }
         else if (profileTab === 'edu' || profileTab === 'elig' || profileTab === 'work') {
             const configs = { edu: ['Education', 'education', ['Level', 'School', 'Course', 'Year graduated'], ['level', 'school', 'course', 'year']], elig: ['Eligibility', 'eligibility', ['Examination / license', 'Rating', 'Exam date', 'License no.'], ['name', 'rating', 'date', 'license']], work: ['Work experience', 'experience', ['Agency', 'Position', 'From', 'To'], ['agency', 'position', 'from', 'to']] };

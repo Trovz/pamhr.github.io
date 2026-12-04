@@ -674,9 +674,9 @@ export default function App() {
         periodDtr.forEach(d => { statusCounts[dtrStatus(d)]++; });
         const period = periodById(payPeriod), payroll = db.payroll.filter(r => r.periodId === payPeriod);
         const stats = [
-            { label: 'Active employees', value: active, hint: `${db.departments.length} departments` },
             { label: 'Pending leave requests', value: pending.length, hint: `${db.overtime.filter(o => o.status === 'Pending').length} overtime pending for CTO` },
             { label: `DTR for ${periodById(payPeriod).label}`, value: periodDtr.length, hint: `${Math.max(0, active - periodDtr.length)} active employees not recorded` },
+            { label: 'Active employees', value: active, hint: `${db.departments.length} departments` },
             { label: `Payroll for ${period.label}`, value: fm0(payroll.reduce((s, r) => s + r.net, 0)), hint: `${payroll.length} records, net pay` },
         ];
         const pendingLeaves = pending.map(leave => ({

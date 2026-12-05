@@ -1,15 +1,16 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-    BarChart3, Briefcase, CalendarCheck, Check, CheckCircle, CircleAlert, Clock, Copy, Database, Download, Eye, EyeOff, FolderOpen,
-    Info, KeyRound, LayoutDashboard, List, Lock, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Pencil, ScrollText, Settings, ShieldCheck,
-    Plus, Printer, RefreshCw, RotateCcw, Trash2, TriangleAlert, UserRound, UserX, Users, WalletCards, X,
+    BarChart3, Briefcase, CalendarCheck, Check, CheckCircle, CircleAlert, Clock, Copy, Database, Eye, EyeOff, FolderOpen,
+    Info, LayoutDashboard, List, Lock, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Pencil, ScrollText, Settings, ShieldCheck,
+    Plus, Printer, RefreshCw, RotateCcw, Trash2, TriangleAlert, UserRound, Users, WalletCards, X,
 } from 'lucide-react';
 import lguLogo from './assets/lgu_logo.png';
 import DashboardPage from './components/dashboard/Page';
 import Dialog from './components/ui/Dialog';
 import NotificationContainer from './components/notifications/Container';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, newRecoveryCode, newTempPassword, cleanCode, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, cscLateDays, dtrStatus, migrateDtr, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, loadDB, calcLeaveAccrual, isDB, migrateLeaveApprovals, NAV, nid, periodById, periods, currentPeriodId, r2, saveDB, seed, sgName, todayISO, workdays, } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, cscLateDays, dtrStatus, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, calcLeaveAccrual, NAV, nid, periodById, periods, currentPeriodId, r2, sgName, todayISO, workdays, } from './domain';
+import { diffAppState, loadAppState, saveAppChanges, supabase } from './data/supabase';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const recordLabel = (t) => { const w = String(t || '').replace(/([a-z])([A-Z])/g, '$1 $2').split(' '); return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' '); };
@@ -42,7 +43,6 @@ function Card({ children, className = '' }) {
 function CardTitle({ children, action }) {
     const titleIcons = {
         'Account information': UserRound,
-        'Recovery code': KeyRound,
         'Change password': Lock,
         'User accounts': Users,
         'Role and access': ShieldCheck,
@@ -51,7 +51,7 @@ function CardTitle({ children, action }) {
         'Holidays': CalendarCheck,
         'Salary grades': BarChart3,
         'Audit log': ScrollText,
-        'Backup and restore': Database,
+        'Data backup': Database,
         'Data': Database,
         'Leave requests': CalendarCheck,
         'Leave credits': CalendarCheck,
@@ -123,8 +123,15 @@ const icons = {
     settings: Settings,
 };
 export default function App() {
-    const [db, setDb] = useState(() => loadDB() || seed());
+    const [db, setDb] = useState(null);
     const [user, setUser] = useState(null);
+    const [appLoading, setAppLoading] = useState(true);
+    const [appError, setAppError] = useState('');
+    const [recoverySession, setRecoverySession] = useState(false);
+    const recoveryFlowRef = useRef(false);
+    const committedDbRef = useRef(null);
+    const saveQueueRef = useRef(Promise.resolve());
+    const saveRevisionRef = useRef(0);
     const [page, setPage] = useState('dashboard');
     const [collapsed, setCollapsed] = useState(false);
     const [mobileNav, setMobileNav] = useState(false);
@@ -145,18 +152,15 @@ export default function App() {
     const [loginError, setLoginError] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [recovering, setRecovering] = useState(false);
-    const [recoveryAttempts, setRecoveryAttempts] = useState(0);
     const [secret, setSecret] = useState(null);
     const [toasts, setToasts] = useState([]);
     const [preview, setPreview] = useState(null);
-    const [restoreCandidate, setRestoreCandidate] = useState(null);
-    const [restoreFilename, setRestoreFilename] = useState('');
-    const activeUser = (user && db.users.find(u => u.id === user.id)) || db.users.find(u => String(u.id) === sessionStorage.getItem('pamhr.u')) || null;
+    const activeUser = user && db?.users.find(u => u.id === user.id);
     const admins = activeUser?.role === 'Administrator';
-    const employees = db.employees;
+    const employees = db?.employees || [];
     const employee = (id) => db.employees.find(e => e.id == id);
     const empName = (id) => ename(employee(id));
-    const dedNames = db.dedTypes.map(t => t.name);
+    const dedNames = (db?.dedTypes || []).map(t => t.name);
     const dedAmount = (r, name) => r.items.find(i => i.name === name)?.amount ?? 0;
     const loanAmount = (r) => r.items.filter(i => !dedNames.includes(i.name)).reduce((n, i) => n + i.amount, 0);
     const get = (table, id) => db[table]?.find((x) => x.id == id);
@@ -175,9 +179,98 @@ export default function App() {
             : c.used;
         return { type: t, credit: c, total, used, configured, accrualType, remaining: r2(total - used) };
     });
-    useEffect(() => { saveDB(db); }, [db]);
+    const initializeSession = async (authUser) => {
+        setAppLoading(true);
+        setAppError('');
+        try {
+            const state = await loadAppState();
+            const profile = state.users.find(account => account.authUserId === authUser.id);
+            if (!profile)
+                throw new Error('Your Supabase account has no PamHR profile. Ask an Administrator to invite and authorize your account.');
+            committedDbRef.current = structuredClone(state);
+            setDb(state);
+            setUser(profile);
+        }
+        catch (error) {
+            setAppError(error instanceof Error ? error.message : 'Could not load PamHR data.');
+        }
+        finally {
+            setAppLoading(false);
+        }
+    };
     useEffect(() => {
+        let mounted = true;
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+            if (event === 'SIGNED_OUT' && mounted) {
+                committedDbRef.current = null;
+                recoveryFlowRef.current = false;
+                setDb(null);
+                setUser(null);
+                setRecoverySession(false);
+                setAppError('');
+                setAppLoading(false);
+            }
+            if (event === 'PASSWORD_RECOVERY' && mounted) {
+                recoveryFlowRef.current = true;
+                setDb(null);
+                setUser(null);
+                setRecoverySession(true);
+                setRecovering(false);
+                setAppLoading(false);
+            }
+        });
+        supabase.auth.getSession().then(({ data, error }) => {
+            if (!mounted)
+                return;
+            if (error) {
+                setAppError(error.message);
+                setAppLoading(false);
+            }
+            else if (data.session && !recoveryFlowRef.current)
+                void initializeSession(data.session.user);
+            else
+                setAppLoading(false);
+        }).catch(error => {
+            if (mounted) {
+                setAppError(error instanceof Error ? error.message : 'Could not restore your sign-in session.');
+                setAppLoading(false);
+            }
+        });
+        return () => {
+            mounted = false;
+            subscription.unsubscribe();
+        };
+    }, []);
+    useEffect(() => {
+        if (!db || !activeUser || !committedDbRef.current)
+            return;
+        const snapshot = structuredClone(db);
+        const revision = ++saveRevisionRef.current;
+        saveQueueRef.current = saveQueueRef.current.then(async () => {
+            if (!committedDbRef.current)
+                return;
+            const changes = diffAppState(committedDbRef.current, snapshot);
+            await saveAppChanges(changes);
+            committedDbRef.current = snapshot;
+        }).catch(async error => {
+            notify('Changes not saved', error instanceof Error ? error.message : 'Supabase rejected the change.', true);
+            try {
+                const latest = await loadAppState();
+                committedDbRef.current = structuredClone(latest);
+                if (revision === saveRevisionRef.current)
+                    setDb(latest);
+            }
+            catch (reloadError) {
+                setAppError(reloadError instanceof Error ? reloadError.message : 'Could not reload PamHR data after a failed save.');
+            }
+        });
+    }, [db, activeUser?.id]);
+    useEffect(() => {
+        if (!db || !activeUser)
+            return;
         setDb(old => {
+            if (!old)
+                return old;
             const copy = structuredClone(old);
             const created = autoCreatePayrollDrafts(copy);
             if (!created)
@@ -193,7 +286,7 @@ export default function App() {
             copy.audit = copy.audit.slice(0, 200);
             return copy;
         });
-    }, []);
+    }, [db === null, activeUser?.id]);
     useEffect(() => {
         const onHash = () => {
             const key = location.hash.slice(1); if (NAV.some(n => n[0] === key)) {
@@ -217,7 +310,13 @@ export default function App() {
         }
         return () => window.removeEventListener('hashchange', onHash);
     }, []);
-    const update = (fn) => setDb(old => { const copy = structuredClone(old); fn(copy); return copy; });
+    const update = (fn) => setDb(old => {
+        if (!old)
+            return old;
+        const copy = structuredClone(old);
+        fn(copy);
+        return copy;
+    });
     const notify = (title, message, error = false) => {
         const id = Date.now() + Math.random();
         setToasts(old => [...old, { id, title, message, role: error ? 'error' : 'success' }]);
@@ -226,7 +325,9 @@ export default function App() {
     const exportBackup = () => {
         if (!onlyAdmin('export a data backup'))
             return;
-        const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+        const backup = structuredClone(db);
+        backup.users = backup.users.map(({ authUserId, ...profile }) => profile);
+        const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -234,44 +335,6 @@ export default function App() {
         link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         notify('Backup downloaded', 'Store it securely; it contains sensitive employee records.');
-    };
-    const selectBackup = async (event) => {
-        const file = event.currentTarget.files?.[0];
-        event.currentTarget.value = '';
-        if (!file)
-            return;
-        if (!onlyAdmin('restore a data backup'))
-            return;
-        if (file.size > 10 * 1024 * 1024)
-            return notify('Backup too large', 'Choose a JSON backup smaller than 10 MB.', true);
-        try {
-            const parsed = JSON.parse(await file.text());
-            if (!isDB(parsed))
-                return notify('Invalid backup', 'The file is not a valid PamHR v2 backup. No data was changed.', true);
-            setRestoreCandidate(migrateDtr(migrateLeaveApprovals(parsed)));
-            setRestoreFilename(file.name);
-        }
-        catch (error) {
-            if (error instanceof SyntaxError) {
-                notify('Could not read backup', 'The selected file is not valid JSON. No data was changed.', true);
-            }
-            else {
-                notify('Could not read backup', error instanceof Error ? error.message : 'The file could not be read. No data was changed.', true);
-            }
-        }
-    };
-    const restoreBackup = () => {
-        if (!restoreCandidate || !onlyAdmin('restore a data backup'))
-            return;
-        update(copy => {
-            Object.assign(copy, structuredClone(restoreCandidate));
-            log(copy, 'Restored backup', 'System', restoreFilename);
-        });
-        setRestoreCandidate(null);
-        setRestoreFilename('');
-        sessionStorage.removeItem('pamhr.u');
-        setUser(null);
-        notify('Backup restored', 'Restored data is now saved in this browser. Sign in again to continue.');
     };
     const log = (copy, action, table, detail = '') => {
         copy.audit.unshift({ id: nid(copy.audit), ts: new Date().toISOString(), user: activeUser?.username || 'system', action, table, detail });
@@ -298,7 +361,7 @@ export default function App() {
     const open = (type, id, extra) => { setPreview(null); setModal({ type, id, extra }); };
     const confirm = (action, id) => open('confirm', id, action);
     const showEmployee = (id) => { setEmployeeId(id); setProfileTab('info'); setPage('employees'); window.scrollTo(0, 0); };
-    const handleSubmit = (event) => {
+    const handleSubmit = async (event) => {
         event.preventDefault();
         const form = event.currentTarget;
         const f = Object.fromEntries(new FormData(form).entries());
@@ -308,69 +371,94 @@ export default function App() {
         const type = form.dataset.form || modal?.type;
         const id = modal?.id;
         if (type === 'login') {
-            const found = db.users.find(x => x.username === f.username.trim().toLowerCase() && x.password === f.password);
-            if (!found) {
-                setLoginError('Username or password is incorrect.');
-                return;
-            }
-            update(copy => {
-                const u = copy.users.find(x => x.id === found.id);
-                u.lastLogin = new Date().toISOString();
-                copy.audit.unshift({ id: nid(copy.audit), ts: new Date().toISOString(), user: u.username, action: 'Signed in', table: 'UserAccount', detail: u.username });
-                copy.audit = copy.audit.slice(0, 200);
-            });
-            sessionStorage.setItem('pamhr.u', String(found.id));
-            setUser(found);
-            setSecret(null);
             setLoginError('');
-            go('dashboard');
+            setAppLoading(true);
+            try {
+                const { data, error } = await supabase.auth.signInWithPassword({
+                    email: f.email.trim(),
+                    password: f.password,
+                });
+                if (error)
+                    throw error;
+                await initializeSession(data.user);
+                if (!committedDbRef.current)
+                    return;
+                const profile = committedDbRef.current.users.find(account => account.authUserId === data.user.id);
+                update(copy => {
+                    copy.audit.unshift({
+                        id: nid(copy.audit),
+                        ts: new Date().toISOString(),
+                        user: profile.username,
+                        action: 'Signed in',
+                        table: 'UserAccount',
+                        detail: profile.username,
+                    });
+                    copy.audit = copy.audit.slice(0, 200);
+                });
+                setSecret(null);
+                go('dashboard');
+            }
+            catch (error) {
+                setLoginError(error instanceof Error ? error.message : 'Sign-in failed. Check your email and password.');
+                setAppLoading(false);
+            }
             return;
         }
         if (type === 'recover') {
-            const target = db.users.find(x => x.username === f.username.trim().toLowerCase());
-            if (recoveryAttempts >= 5) {
-                setLoginError('Too many failed attempts. Reload the page to try again, or ask an administrator to reset your password.');
-                return;
+            setLoginError('');
+            try {
+                const redirectTo = `${window.location.origin}${window.location.pathname}`;
+                const { error } = await supabase.auth.resetPasswordForEmail(f.email.trim(), { redirectTo });
+                if (error)
+                    throw error;
+                setSecret({ kind: 'reset-sent', email: f.email.trim() });
             }
-            if (!target || !target.recoveryCode || cleanCode(f.code) !== cleanCode(target.recoveryCode)) {
-                setRecoveryAttempts(n => n + 1);
-                setLoginError('The username or recovery code is incorrect.');
-                return;
+            catch (error) {
+                setLoginError(error instanceof Error ? error.message : 'Could not send the password reset email.');
             }
+            return;
+        }
+        if (type === 'passwordRecovery') {
             if (f.next.length < 8 || f.next !== f.confirm) {
                 setLoginError('New passwords must match and be at least 8 characters.');
                 return;
             }
-            const code = newRecoveryCode();
-            update(copy => {
-                const u = copy.users.find(x => x.id === target.id);
-                u.password = f.next;
-                u.recoveryCode = code;
-                copy.audit.unshift({ id: nid(copy.audit), ts: new Date().toISOString(), user: u.username, action: 'Reset password with recovery code', table: 'UserAccount', detail: u.username });
-                copy.audit = copy.audit.slice(0, 200);
-            });
-            setSecret({ kind: 'recovered', code });
-            setRecovering(false);
-            setLoginError('');
-            return;
-        }
-        if (type === 'recoveryCode') {
-            if (f.current !== activeUser.password)
-                return notify('Recovery code not created', 'The current password is incorrect.', true);
-            const code = newRecoveryCode();
-            update(copy => { copy.users.find(x => x.id === activeUser.id).recoveryCode = code; log(copy, 'Created recovery code', 'UserAccount', activeUser.username); });
-            setSecret({ kind: 'code', code });
-            form.reset();
+            try {
+                const { error } = await supabase.auth.updateUser({ password: f.next });
+                if (error)
+                    throw error;
+                const { data, error: sessionError } = await supabase.auth.getSession();
+                if (sessionError)
+                    throw sessionError;
+                if (!data.session)
+                    throw new Error('Your password was updated, but the recovery session has expired. Sign in with your new password.');
+                recoveryFlowRef.current = false;
+                setRecoverySession(false);
+                await initializeSession(data.session.user);
+                if (committedDbRef.current)
+                    go('dashboard');
+            }
+            catch (error) {
+                setLoginError(error instanceof Error ? error.message : 'Could not update your password.');
+            }
             return;
         }
         if (type === 'password') {
-            if (f.current !== activeUser.password)
-                return notify('Password not changed', 'The current password is incorrect.', true);
             if (f.next.length < 8 || f.next !== f.confirm)
                 return notify('Password not changed', 'New passwords must match and be at least 8 characters.', true);
-            update(copy => { copy.users.find(x => x.id === activeUser.id).password = f.next; log(copy, 'Changed password', 'UserAccount', activeUser.username); });
-            form.reset();
-            notify('Password updated');
+            try {
+                const { error: verifyError } = await supabase.auth.signInWithPassword({ email: activeUser.email, password: f.current });
+                if (verifyError)
+                    throw new Error('The current password is incorrect.');
+                const { error } = await supabase.auth.updateUser({ password: f.next });
+                if (error)
+                    throw error;
+                form.reset();
+                notify('Password updated');
+            }
+            catch (error) {
+                notify('Password not changed', error instanceof Error ? error.message : 'Could not update your password.', true);
+            }
             return;
         }
         if (type === 'leaveAccrual') {
@@ -385,7 +473,7 @@ export default function App() {
                 [[1, openingVl], [2, openingSl]].forEach(([typeId, openingBalance]) => {
                     let credit = copy.credits.find(x => x.empId === id && x.typeId === typeId);
                     if (!credit) {
-                        credit = { empId: id, typeId, total: 0, used: 0 };
+                        credit = { id: nid(copy.credits), empId: id, typeId, total: 0, used: 0 };
                         copy.credits.push(credit);
                     }
                     credit.openingBalance = openingBalance;
@@ -411,10 +499,10 @@ export default function App() {
                 else {
                     const next = nid(copy.employees), e = { id: next, no: `EMP-${String(Math.max(0, ...copy.employees.map(x => +x.no.slice(4))) + 1).padStart(4, '0')}`, ...value };
                     copy.employees.push(e);
-                    DOC_TYPES.forEach(doc => copy.docs.push({ empId: next, type: doc, date: null }));
-                    copy.leaveTypes.forEach(t => copy.credits.push({ empId: next, typeId: t.id, total: [1, 2].includes(t.id) ? 0 : t.annual, used: 0 }));
+                    DOC_TYPES.forEach(doc => copy.docs.push({ id: nid(copy.docs), empId: next, type: doc, date: null }));
+                    copy.leaveTypes.forEach(t => copy.credits.push({ id: nid(copy.credits), empId: next, typeId: t.id, total: [1, 2].includes(t.id) ? 0 : t.annual, used: 0 }));
                     if (e.typeId !== 3)
-                        copy.empAllow.push({ empId: next, allowId: 1 });
+                        copy.empAllow.push({ id: nid(copy.empAllow), empId: next, allowId: 1 });
                     log(copy, 'Added employee', 'Employee', ename(e));
                 }
             });
@@ -592,20 +680,7 @@ export default function App() {
             return;
         }
     };
-    const doAction = (action, id) => {
-        if (action === 'reset') {
-            if (!onlyAdmin('reset data'))
-                return;
-            const fresh = seed();
-            setDb(fresh);
-            setModal(null);
-            setUser(fresh.users[0]);
-            sessionStorage.setItem('pamhr.u', '1');
-            setEmployeeId(null);
-            notify('Data reset');
-            go('dashboard');
-            return;
-        }
+    const doAction = async (action, id) => {
         if (action === 'deleteEmployee') {
             if (!onlyAdmin('delete an employee'))
                 return;
@@ -756,10 +831,19 @@ export default function App() {
             return;
         }
         if (action === 'logout') {
-            update(copy => log(copy, 'Signed out', 'UserAccount', activeUser.username));
-            sessionStorage.removeItem('pamhr.u');
+            try {
+                await saveQueueRef.current;
+                if (committedDbRef.current && db)
+                    await saveAppChanges(diffAppState(committedDbRef.current, db));
+                const { error } = await supabase.auth.signOut();
+                if (error)
+                    throw error;
+            }
+            catch (error) {
+                notify('Could not sign out', error instanceof Error ? error.message : 'The request failed.', true);
+                return;
+            }
             setModal(null);
-            setUser(null);
             go('dashboard');
         }
     };
@@ -977,28 +1061,24 @@ export default function App() {
             {printSheet}
         </>;
     };
-    const resetUserPassword = (id) => {
-        if (!onlyAdmin('reset passwords'))
-            return;
-        const pw = newTempPassword();
-        const target = db.users.find(x => x.id === id);
-        update(copy => { copy.users.find(x => x.id === id).password = pw; log(copy, 'Reset user password', 'UserAccount', target.username); });
-        setSecret({ kind: 'temp', username: target.username, password: pw });
-    };
+    const accountSettings = () => <>
+        <div className="grid gap-5 xl:grid-cols-2">
+            <Card><CardTitle>Account information</CardTitle><div className="grid gap-4 p-5 sm:grid-cols-2">{[['Display name', activeUser.name], ['Username', activeUser.username], ['Email', activeUser.email], ['Role', activeUser.role], ['Access scope', 'All departments'], ['Last sign-in', activeUser.lastLogin ? new Date(activeUser.lastLogin).toLocaleString('en-US') : 'This session']].map(([key, value]) => <div key={key}><small className="block text-muted">{key}</small><b>{value || '—'}</b></div>)}</div></Card>
+            <Card><CardTitle>Change password</CardTitle><form onSubmit={handleSubmit} data-form="password" className="grid gap-3 p-5"><Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Field label="New password (8+ characters)" required><Input name="next" type="password" minLength={8} autoComplete="new-password" required /></Field><Field label="Confirm new password" required><Input name="confirm" type="password" autoComplete="new-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">Update password</Button></form></Card>
+        </div>
+        {admins && <Card className="mt-5"><CardTitle>User accounts</CardTitle><div className="p-5"><Notice>Invite users and change roles in Supabase Dashboard. Account administration is intentionally unavailable to browser clients.</Notice></div>{db.users.map(account => <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={account.id}><span><b>{account.username}</b> <small className="text-muted">{account.email}</small></span><Badge>{account.role}</Badge></div>)}</Card>}
+        <Card className="mt-5"><CardTitle>Role and access</CardTitle><Table headers={['Module', 'Administrator', 'HR Staff']}><>{[['Employees & 201 files', 'Manage', 'Add and edit; cannot delete'], ['Leave management', 'Approve', 'Approve'], ['Daily time record', 'Manage', 'Manage'], ['Payroll', 'Process, finalize, remove', 'Process only'], ['Reference data and audit log', 'Manage', 'View']].map((row, i) => tableRow(<>{cell(row[0])}{cell(<Badge>{row[1]}</Badge>)}{cell(<Badge>{row[2]}</Badge>)}</>, i))}</></Table></Card>
+    </>;
     const accountPage = () => {
         return <><PageTop title="Account" subtitle="Your profile, password and user access" actions={<Button onClick={() => confirm('logout')}>Sign out</Button>} />
-            <><div className="grid gap-5 xl:grid-cols-2"><div className="grid content-start gap-5"><Card><CardTitle>Account information</CardTitle><div className="grid gap-4 p-5 sm:grid-cols-2">{[['Display name', activeUser.name], ['Username', activeUser.username], ['Email', activeUser.email], ['Role', activeUser.role], ['Access scope', 'All departments'], ['Last sign-in', activeUser.lastLogin ? new Date(activeUser.lastLogin).toLocaleString('en-US') : 'This session']].map(([k, v]) => <div key={k}><small className="block text-muted">{k}</small><b>{v}</b></div>)}</div></Card><Card><CardTitle>Recovery code</CardTitle><form onSubmit={handleSubmit} data-form="recoveryCode" className="grid gap-3 p-5"><p className="text-sm text-muted">Use this code on the sign-in page if you forget your password. Making a new code cancels the old one.</p>{secret?.kind === 'code' && <Notice kind="info">Your new recovery code is <b className="select-all font-mono tracking-wide">{secret.code}</b>. Write it down now; it will not be shown again.</Notice>}<Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">{activeUser.recoveryCode ? 'Make a new recovery code' : 'Create recovery code'}</Button></form></Card></div><div className="grid content-start gap-5"><Card><CardTitle>Change password</CardTitle><form onSubmit={handleSubmit} data-form="password" className="grid gap-3 p-5"><Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Field label="New password (8+ characters)" required><Input name="next" type="password" minLength={8} autoComplete="new-password" required /></Field><Field label="Confirm new password" required><Input name="confirm" type="password" autoComplete="new-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">Update password</Button></form></Card></div></div>
-                {admins && <Card className="mt-5"><CardTitle>User accounts</CardTitle>{secret?.kind === 'temp' && <div className="p-5 pb-0"><Notice kind="info">Temporary password for <b>{secret.username}</b>: <b className="select-all font-mono tracking-wide">{secret.password}</b>. Give it to the user and ask them to change it under My Account. It will not be shown again.</Notice></div>}{db.users.map(u => <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm first:border-t-0" key={u.id}><span><b>{u.username}</b> <small className="text-muted">{u.role}</small></span>{u.id !== activeUser.id ? <Button size="small" onClick={() => resetUserPassword(u.id)}>Reset password</Button> : <small className="text-muted">Change your own under My Account</small>}</div>)}</Card>}
-                <Card className="mt-5"><CardTitle>Role and access</CardTitle><Table headers={['Module', 'Administrator', 'HR Staff']}><>{[['Employees & 201 files', 'Manage', 'Add and edit; cannot delete'], ['Leave management', 'Approve', 'Approve'], ['Daily time record', 'Manage', 'Manage'], ['Payroll', 'Process, finalize, remove', 'Process only'], ['Reference data and audit log', 'Manage', 'View']].map((r, i) => tableRow(<>{cell(r[0])}{cell(<Badge>{r[1]}</Badge>)}{cell(<Badge>{r[2]}</Badge>)}</>, i))}</></Table></Card></>
+            {accountSettings()}
         </>;
     };
     const settingsPage = () => {
         const accountView = page === 'account';
         const tabs = accountView ? [] : [['ref', 'Reference data'], ['audit', 'Audit log'], ['data', 'Data']];
         return <><PageTop title={accountView ? 'Account' : 'Settings'} subtitle={accountView ? 'Profile, password and account access' : 'Reference data, audit log and backups'} actions={<Button onClick={() => confirm('logout')}>Sign out</Button>} />{tabs.length > 0 && <Tabs items={tabs} value={settingsTab} onChange={setSettingsTab} />}
-            {(accountView || settingsTab === 'account') && <><div className="grid gap-5 xl:grid-cols-2"><div className="grid content-start gap-5"><Card><CardTitle>Account information</CardTitle><div className="grid gap-4 p-5 sm:grid-cols-2">{[['Display name', activeUser.name], ['Username', activeUser.username], ['Email', activeUser.email], ['Role', activeUser.role], ['Access scope', 'All departments'], ['Last sign-in', activeUser.lastLogin ? new Date(activeUser.lastLogin).toLocaleString('en-US') : 'This session']].map(([k, v]) => <div key={k}><small className="block text-muted">{k}</small><b>{v}</b></div>)}</div></Card><Card><CardTitle>Recovery code</CardTitle><form onSubmit={handleSubmit} data-form="recoveryCode" className="grid gap-3 p-5"><p className="text-sm text-muted">Use this code on the sign-in page if you forget your password. Making a new code cancels the old one.</p>{secret?.kind === 'code' && <Notice kind="info">Your new recovery code is <b className="select-all font-mono tracking-wide">{secret.code}</b>. Write it down now; it will not be shown again.</Notice>}<Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">{activeUser.recoveryCode ? 'Make a new recovery code' : 'Create recovery code'}</Button></form></Card></div><div className="grid content-start gap-5"><Card><CardTitle>Change password</CardTitle><form onSubmit={handleSubmit} data-form="password" className="grid gap-3 p-5"><Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Field label="New password (8+ characters)" required><Input name="next" type="password" minLength={8} autoComplete="new-password" required /></Field><Field label="Confirm new password" required><Input name="confirm" type="password" autoComplete="new-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">Update password</Button></form></Card></div></div>
-                {admins && <Card className="mt-5"><CardTitle>User accounts</CardTitle>{secret?.kind === 'temp' && <div className="p-5 pb-0"><Notice kind="info">Temporary password for <b>{secret.username}</b>: <b className="select-all font-mono tracking-wide">{secret.password}</b>. Give it to the user and ask them to change it under My Account. It will not be shown again.</Notice></div>}{db.users.map(u => <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm first:border-t-0" key={u.id}><span><b>{u.username}</b> <small className="text-muted">{u.role}</small></span>{u.id !== activeUser.id ? <Button size="small" onClick={() => resetUserPassword(u.id)}>Reset password</Button> : <small className="text-muted">Change your own under My Account</small>}</div>)}</Card>}
-                <Card className="mt-5"><CardTitle>Role and access</CardTitle><Table headers={['Module', 'Administrator', 'HR Staff']}><>{[['Employees & 201 files', 'Manage', 'Add and edit; cannot delete'], ['Leave management', 'Approve', 'Approve'], ['Daily time record', 'Manage', 'Manage'], ['Payroll', 'Process, finalize, remove', 'Process only'], ['Reference data and audit log', 'Manage', 'View']].map((r, i) => tableRow(<>{cell(r[0])}{cell(<Badge>{r[1]}</Badge>)}{cell(<Badge>{r[2]}</Badge>)}</>, i))}</></Table></Card></>}
+            {(accountView || settingsTab === 'account') && accountSettings()}
             {!accountView && settingsTab === 'ref' && <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
                 <Card><CardTitle action={admins && <Button size="small" tone="primary" onClick={() => open('department')}>Add</Button>}>Departments</CardTitle>{db.departments.map(d => <div className="flex justify-between border-t border-line px-5 py-3 text-sm" key={d.id}>{d.name}{admins && <Button size="small" onClick={() => open('removeRef', d.id, 'departments')}>Remove</Button>}</div>)}</Card>
                 <Card><CardTitle action={admins && <Button size="small" tone="primary" onClick={() => open('position')}>Add</Button>}>Positions</CardTitle>{db.positions.map(d => <div className="flex justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={d.id}><span>{d.title} <small className="text-muted">{d.item}</small></span>{admins && <Button size="small" onClick={() => open('removeRef', d.id, 'positions')}>Remove</Button>}</div>)}</Card>
@@ -1007,16 +1087,11 @@ export default function App() {
             </div>}
             {!accountView && settingsTab === 'audit' && <Card><CardTitle>Audit log</CardTitle>{db.audit.length ? <Table headers={['Time', 'User', 'Action', 'Record', 'Detail']}>{db.audit.map(a => tableRow(<>{cell(stampFmt.format(new Date(a.ts)))}{cell(a.user)}{cell(a.action)}{cell(recordLabel(a.table))}{cell(a.detail || '')}</>, a.id))}</Table> : <Empty>No activity recorded yet.</Empty>}</Card>}
             {!accountView && settingsTab === 'data' && <div className="grid gap-5">
-                <Card><CardTitle>Backup and restore</CardTitle><div className="grid max-w-2xl gap-4 p-5">
-                    <Notice kind="warning">Backups contain sensitive employee records and account passwords in an unencrypted JSON file. Save them only in a secure, access-controlled location. Restoring replaces all data currently stored in this browser.</Notice>
-                    <p className="text-sm text-muted">Backups are JSON files and can be restored in PamHR. Only valid PamHR v2 files are accepted. Restoring signs you out.</p>
-                    {admins ? <div className="flex flex-wrap gap-2"><Button onClick={exportBackup}>Download backup</Button><label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded border border-line bg-card px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:bg-interactive-hover hover:text-interactive-hover-text focus-within:outline focus-within:outline-2 focus-within:outline-brand"><Download className="h-4 w-4" aria-hidden="true" />Choose backup file<input className="sr-only" type="file" accept=".json,application/json" onChange={selectBackup} /></label></div> : <p className="text-sm text-muted">Backup and restore are available to Administrators only.</p>}
-                    {restoreCandidate && admins && <div className="grid gap-3 rounded border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-                        <p><b>{restoreFilename}</b> passed the PamHR v2 format check. Restoring it will replace all current employees, leave, attendance, payroll, settings, and account data.</p>
-                        <div className="flex flex-wrap gap-2"><Button tone="danger" onClick={restoreBackup}>Restore and replace current data</Button><Button onClick={() => { setRestoreCandidate(null); setRestoreFilename(''); }}>Cancel</Button></div>
-                    </div>}
+                <Card><CardTitle>Data backup</CardTitle><div className="grid max-w-2xl gap-4 p-5">
+                    <Notice kind="warning">Backups contain sensitive employee records in an unencrypted JSON file. Store them only in a secure, access-controlled location. Passwords and authentication credentials are not included.</Notice>
+                    <p className="text-sm text-muted">Restore is not available in the direct Supabase version. Keep a separate database backup before production changes.</p>
+                    {admins ? <Button className="justify-self-start" onClick={exportBackup}>Download backup</Button> : <p className="text-sm text-muted">Backups are available to Administrators only.</p>}
                 </div></Card>
-                <Card><CardTitle>Data</CardTitle><div className="grid max-w-xl gap-4 p-5"><p className="text-sm text-muted">Everything you add here is saved in this browser only. Resetting restores the sample LGU Pamplona records.</p><Button tone="danger" className="justify-self-start" onClick={() => confirm('reset')}>Reset data</Button></div></Card>
             </div>}
         </>;
     };
@@ -1024,13 +1099,13 @@ export default function App() {
         if (!modal)
             return null;
         if (modal.type === 'confirm') {
-            const titleMap = { deleteEmployee: 'Delete employee?', deleteLeave: 'Remove leave request?', deleteDtr: 'Remove DTR record?', deletePayroll: 'Remove payroll record?', finalize: 'Finalize this pay period?', reset: 'Reset data?', logout: 'Sign out?' };
-            const warning = { deleteEmployee: 'This permanently removes the employee and their 201 file, leave, DTR and payroll records. This action cannot be undone.', deleteLeave: 'This permanently removes the leave request. Approved leave credits are returned.', deleteDtr: 'This permanently removes the days and late time for this pay period. Payroll deductions may change.', deletePayroll: 'This permanently removes the payroll record and payslip for this period.', finalize: `Finalizing ${periodById(payPeriod).label} locks its payroll. Records can no longer be added, processed or removed for this period.`, reset: 'This replaces everything in this browser with the original sample data. This action cannot be undone.', logout: 'You will need to sign in again to continue using the system.' };
+            const titleMap = { deleteEmployee: 'Delete employee?', deleteLeave: 'Remove leave request?', deleteDtr: 'Remove DTR record?', deletePayroll: 'Remove payroll record?', finalize: 'Finalize this pay period?', logout: 'Sign out?' };
+            const warning = { deleteEmployee: 'This permanently removes the employee and their 201 file, leave, DTR and payroll records. This action cannot be undone.', deleteLeave: 'This permanently removes the leave request. Approved leave credits are returned.', deleteDtr: 'This permanently removes the days and late time for this pay period. Payroll deductions may change.', deletePayroll: 'This permanently removes the payroll record and payslip for this period.', finalize: `Finalizing ${periodById(payPeriod).label} locks its payroll. Records can no longer be added, processed or removed for this period.`, logout: 'You will need to sign in again to continue using the system.' };
             const entity = modal.id ? employee(modal.id) : null;
             return <Dialog title={titleMap[modal.extra] || 'Confirm action'} subtitle="Review before continuing." onClose={() => setModal(null)}>
                 {entity && <div className="surface-muted mb-4 rounded p-4"><b>{ename(entity)}</b><div className="mt-1 text-sm text-muted">{entity.no}, {get('positions', entity.posId)?.title}</div></div>}
                 <Notice kind={modal.extra === 'logout' ? 'info' : 'warning'}>{warning[modal.extra] || 'This action cannot be undone.'}</Notice>
-                <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setModal(null)}>Cancel</Button><Button tone={modal.extra === 'logout' ? 'primary' : 'danger'} onClick={() => doAction(modal.extra, modal.id)}>{modal.extra === 'logout' ? 'Sign out' : modal.extra === 'reset' ? 'Reset data' : modal.extra === 'deleteEmployee' ? 'Delete employee' : modal.extra === 'finalize' ? 'Finalize period' : 'Remove'}</Button></div>
+                <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setModal(null)}>Cancel</Button><Button tone={modal.extra === 'logout' ? 'primary' : 'danger'} onClick={() => doAction(modal.extra, modal.id)}>{modal.extra === 'logout' ? 'Sign out' : modal.extra === 'deleteEmployee' ? 'Delete employee' : modal.extra === 'finalize' ? 'Finalize period' : 'Remove'}</Button></div>
             </Dialog>;
         }
         const e = modal.id ? employee(modal.id) : null;
@@ -1196,6 +1271,10 @@ export default function App() {
         }
         return <Dialog title={title} subtitle={subtitle} onClose={() => setModal(null)}>{content}</Dialog>;
     };
+    if (appLoading)
+        return <div className="flex min-h-screen items-center justify-center bg-bg text-sm text-muted" role="status">Connecting to PamHR…</div>;
+    if (appError && !activeUser)
+        return <div className="flex min-h-screen items-center justify-center bg-bg p-4"><Card className="max-w-lg p-6"><Notice kind="error">{appError}</Notice><Button className="mt-4" onClick={async () => { const { error } = await supabase.auth.signOut(); if (error) setAppError(error.message); }}>Sign out</Button></Card></div>;
     if (!activeUser)
         return <div className="login-screen-bg flex min-h-screen items-center justify-center p-4 sm:p-8">
             <div className="grid w-full max-w-5xl overflow-hidden rounded-md border border-line bg-card shadow-login md:grid-cols-2">
@@ -1213,19 +1292,28 @@ export default function App() {
                     </div>
                 </section>
                 <section className="flex items-center justify-center p-5 sm:p-8 md:p-10">
-                    {recovering ? (
-                    <form data-form="recover" onSubmit={handleSubmit} className="grid w-full max-w-md gap-4">
+                    {recoverySession ? (
+                    <form data-form="passwordRecovery" onSubmit={handleSubmit} className="grid w-full max-w-md gap-4">
                         <div className="text-center">
-                            <h2 className="text-2xl font-bold">Reset your password</h2>
-                            <p className="mt-1 text-sm text-muted">Enter the recovery code from My Account. If you have no code, ask an administrator to reset your password.</p>
+                            <h2 className="text-2xl font-bold">Choose a new password</h2>
+                            <p className="mt-1 text-sm text-muted">Set a new password for your PamHR account.</p>
                         </div>
-                        <Field label="Username" required><Input name="username" autoComplete="username" autoFocus required className="w-full" /></Field>
-                        <Field label="Recovery code" required><Input name="code" autoComplete="off" placeholder="XXXX-XXXX-XXXX" required className="w-full font-mono" /></Field>
                         <Field label="New password (8+ characters)" required><Input name="next" type="password" minLength={8} autoComplete="new-password" required className="w-full" /></Field>
                         <Field label="Confirm new password" required><Input name="confirm" type="password" autoComplete="new-password" required className="w-full" /></Field>
                         {loginError && <Notice kind="error">{loginError}</Notice>}
-                        <Button type="submit" tone="primary" className="w-full">Reset password</Button>
-                        <button type="button" className="justify-self-center text-sm font-semibold text-brand hover:underline" onClick={() => { setRecovering(false); setLoginError(''); }}>Back to sign in</button>
+                        <Button type="submit" tone="primary" className="w-full">Update password</Button>
+                    </form>
+                ) : recovering ? (
+                    <form data-form="recover" onSubmit={handleSubmit} className="grid w-full max-w-md gap-4">
+                        <div className="text-center">
+                            <h2 className="text-2xl font-bold">Reset your password</h2>
+                            <p className="mt-1 text-sm text-muted">We’ll email you a secure password reset link.</p>
+                        </div>
+                        {secret?.kind === 'reset-sent' && <Notice kind="info">If an account exists for <b>{secret.email}</b>, Supabase has sent a password reset email.</Notice>}
+                        <Field label="Email address" required><Input name="email" type="email" autoComplete="email" autoFocus required className="w-full" /></Field>
+                        {loginError && <Notice kind="error">{loginError}</Notice>}
+                        <Button type="submit" tone="primary" className="w-full">Send reset link</Button>
+                        <button type="button" className="justify-self-center text-sm font-semibold text-brand hover:underline" onClick={() => { setRecovering(false); setLoginError(''); setSecret(null); }}>Back to sign in</button>
                     </form>
                 ) : (
                     <form data-form="login" onSubmit={handleSubmit} className="grid w-full max-w-md gap-4">
@@ -1233,9 +1321,8 @@ export default function App() {
                             <h2 className="text-2xl font-bold">Sign in</h2>
                             <p className="mt-1 text-sm text-muted">Use your PamHR account to continue.</p>
                         </div>
-                        <Field label="Username" required><span className="login-input-wrap relative block"><UserRound className="login-input-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" /><Input name="username" autoComplete="username" autoFocus placeholder=" " required className="w-full pl-9" /></span></Field>
+                        <Field label="Email address" required><span className="login-input-wrap relative block"><UserRound className="login-input-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" /><Input name="email" type="email" autoComplete="email" autoFocus placeholder=" " required className="w-full pl-9" /></span></Field>
                         <Field label="Password" required><span className="login-input-wrap relative block"><Lock className="login-input-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" /><Input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder=" " required className="w-full pl-9 pr-10" /><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(v => !v)} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{showPassword ? <EyeOff aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}</button></span></Field>
-                        {secret?.kind === 'recovered' && <Notice kind="info">Password changed. Your new recovery code is <b className="select-all font-mono tracking-wide">{secret.code}</b>. Write it down now; it will not be shown again. Then sign in with your new password.</Notice>}
                         {loginError && <Notice kind="error">{loginError}</Notice>}
                         <button type="button" className="justify-self-center text-sm font-semibold text-brand hover:underline" onClick={() => { setRecovering(true); setLoginError(''); setSecret(null); }}>Forgot password?</button>
                         <Button type="submit" tone="primary" className="w-full"><LogIn className="h-4 w-4" aria-hidden="true" />Sign in</Button>

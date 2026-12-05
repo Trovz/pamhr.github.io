@@ -370,21 +370,3 @@ export function workdays(db, a, b) {
     }
     return n;
 }
-export function loadDB() {
-    try {
-        const raw = localStorage.getItem('pamhr.v2');
-        if (raw) {
-            const data = JSON.parse(raw);
-            if (data?.v === 2)
-                return migrateDtr(migrateLeaveApprovals(data));
-        }
-    }
-    catch { /* use sample data */ }
-    return null;
-}
-export const saveDB = (db) => {
-    try {
-        localStorage.setItem('pamhr.v2', JSON.stringify(db));
-    }
-    catch { /* storage may be unavailable */ }
-};

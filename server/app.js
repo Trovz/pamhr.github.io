@@ -110,7 +110,8 @@ export function createApp(db, config = loadConfig()) {
         checkPasswordRules(password);
         if (await first(db, 'SELECT 1 FROM users WHERE username = ?', [username.trim()]))
             throw new HttpError(409, 'That username is taken.');
-        const id = (await run(db, 'INSERT INTO users (username, passwordHash, role, name, email) VALUES (?, ?, ?, ?, ?)', [username.trim(), await hashPassword(password), role, name.trim(), email ?? null])).insertId;
+        const inserted = await run(db, `INSERT INTO users (username, passwordHash, role, name, email) VALUES (?, ?, ?, ?, ?)${db.dialect === 'postgres' ? ' RETURNING id' : ''}`, [username.trim(), await hashPassword(password), role, name.trim(), email ?? null]);
+        const id = db.dialect === 'postgres' ? inserted.rows[0].id : inserted.insertId;
         await logAudit(db, req.user.username, 'Created user', 'UserAccount', username.trim());
         res.status(201).json(publicUser(await first(db, 'SELECT * FROM users WHERE id = ?', [id])));
     }));

@@ -17,6 +17,11 @@ export async function seedDatabase(db, { adminPassword, staffPassword } = {}) {
         for (const table of STATE_ORDER)
             for (const row of data[table] || [])
                 await insertRow(conn, table, row, { withId: row.id !== undefined });
+        if (db.dialect === 'postgres') {
+            for (const table of ['users', ...STATE_ORDER]) {
+                await run(conn, `SELECT setval(pg_get_serial_sequence(?, 'id'), GREATEST(COALESCE(MAX(id), 1), 1), MAX(id) IS NOT NULL) FROM ${q(table)}`, [q(table).replace(/`/g, '"')]);
+            }
+        }
     });
 }
 
@@ -25,6 +30,18 @@ export async function isSetUp(db) {
 }
 
 export async function clearData(db) {
+    if (db.dialect === 'postgres') {
+        const conn = await db.connect();
+        conn.dialect = 'postgres';
+        try {
+            const tables = STATE_ORDER.concat(['users', 'sessions', 'periodStatus']).map(q).join(', ');
+            await run(conn, `TRUNCATE TABLE ${tables} RESTART IDENTITY CASCADE`);
+        }
+        finally {
+            conn.release();
+        }
+        return;
+    }
     const conn = await db.getConnection();
     try {
         await conn.query('SET FOREIGN_KEY_CHECKS = 0');

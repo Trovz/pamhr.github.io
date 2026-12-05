@@ -1,6 +1,6 @@
 # PamHR Backend
 
-Node.js, Express and MySQL. The server keeps the data in a MySQL database (Google Cloud SQL for MySQL when hosted) and checks who is signed in and what they are allowed to do. The React app does not use it yet; it still saves to the browser (see "Not connected yet").
+Node.js and Express with PostgreSQL (including Supabase Postgres) or legacy MySQL support. The server keeps data in the database and checks who is signed in and what they are allowed to do. The React app does not use it yet; it still saves to the browser (see "Not connected yet").
 
 ## Run it
 
@@ -23,12 +23,12 @@ Sample accounts (development only): `hr.admin` / `admin123` and `hr.staff` / `st
 | Name | Default | Meaning |
 |---|---|---|
 | `PORT` | 3001 | Port the API listens on |
-| `DB_HOST`, `DB_PORT` | `127.0.0.1`, `3306` | Where MySQL runs |
-| `DB_USER`, `DB_PASSWORD`, `DB_NAME` | `root`, empty, `pamhr` | Account and database. Use a dedicated account, not `root`, when hosted |
-| `DATABASE_URL` | | Alternative to the five settings above: `mysql://user:password@host:3306/pamhr` (the separate settings win if both are given) |
-| `DB_SOCKET` | | Unix socket path, used on Google Cloud Run: `/cloudsql/PROJECT:REGION:INSTANCE` |
-| `DB_SSL` | | `1` to require an encrypted connection |
-| `DB_SSL_CA` | | Path to the instance's `server-ca.pem` when connecting to its public IP directly |
+| `DATABASE_URL` | | PostgreSQL/Supabase URI, for example the URI from Supabase Project Settings > Database. A `mysql://` URL is still supported for existing deployments |
+| `DB_SSL` | | `1` to require certificate-verified TLS for PostgreSQL, or TLS for MySQL |
+| `DB_HOST`, `DB_PORT` | `127.0.0.1`, `3306` | Legacy MySQL connection settings |
+| `DB_USER`, `DB_PASSWORD`, `DB_NAME` | `root`, empty, `pamhr` | Legacy MySQL account settings |
+| `DB_SOCKET` | | Legacy MySQL Unix socket path |
+| `DB_SSL_CA` | | Legacy MySQL CA certificate path |
 | `DB_POOL` | 10 | Most connections the server opens at once |
 | `ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:4173` | Websites allowed to call the API, comma separated |
 | `NODE_ENV` | | `production` turns on secure cookies and requires real passwords at setup |
@@ -41,7 +41,8 @@ Sample accounts (development only): `hr.admin` / `admin123` and `hr.staff` / `st
 
 | File | Job |
 |---|---|
-| `server/schema.sql` | All tables, keys and rules |
+| `server/schema.postgres.sql` | PostgreSQL tables, keys and rules for Supabase |
+| `server/schema.sql` | Legacy MySQL tables, keys and rules |
 | `server/tables.js` | Which columns each table accepts, and who may create, change or delete |
 | `server/db.js` | Connection pool, settings from the environment, and query helpers |
 | `server/env.js` | Loads the `.env` file |
@@ -49,7 +50,7 @@ Sample accounts (development only): `hr.admin` / `admin123` and `hr.staff` / `st
 | `server/auth.js` | Sign-in, sessions, lockout, password hashing |
 | `server/app.js` | All routes |
 | `server/index.js` | Starts the server |
-| `server/server.test.js` | 28 server tests (need a MySQL test database, see below) |
+| `server/server.test.js` | Server integration tests (need a dedicated test database, see below) |
 | `src/data/api.js` | Browser client for the API (ready, not used by the screens yet) |
 
 The server reuses `src/domain.js` for the payroll calculation, the CSC late table, the pay periods and working days, so the website and the server cannot disagree.
@@ -73,7 +74,7 @@ periodStatus   Processing or Finalized, per pay period
 audit          who did what and when
 ```
 
-Money and day counts are stored as exact decimals (`DECIMAL`), dates and times as text like `2026-10-31` and `08:00`, so the API returns the same values the app already uses. Text columns have length limits and the API rejects anything longer.
+Money and day counts are stored as exact decimals (`NUMERIC` in PostgreSQL), dates and times as text like `2026-10-31` and `08:00`, so the API returns the same values the app already uses. Text columns have length limits and the API rejects anything longer.
 
 DTR and payroll stay in step: adding a DTR record creates that employee's Processing payroll record for the period, editing it recalculates the record, and removing it removes the record. Finalized periods are never changed.
 
@@ -121,29 +122,24 @@ Errors come back as `{ "error": "message" }` with the right status: 400 bad data
 - Browser safety: only the websites in `ALLOWED_ORIGINS` may call the API, other origins are refused for changes, JSON only, security headers from Helmet.
 - Audit: every sign-in (also failed or blocked), password change and data change is recorded.
 
-## Google Cloud SQL (MySQL)
+## Supabase Postgres
 
-1. In the Google Cloud console open SQL, create an instance, choose MySQL 8.0, and pick a region close to the Philippines (for example `asia-southeast1`, Singapore). Cloud SQL is a paid service, so check the current price and choose the smallest size for a demo.
-2. Create a database named `pamhr` (character set `utf8mb4`) and a user named `pamhr` with its own password. Do not use the `root` account for the app.
-3. Connect the server in one of three ways:
-   - **Your own computer (development):** run the Cloud SQL Auth Proxy (`cloud-sql-proxy PROJECT:REGION:INSTANCE`). It listens on `127.0.0.1:3306`, so the default `DB_HOST` works and the connection is encrypted for you.
-   - **Google Cloud Run:** add the instance to the service's Cloud SQL connections and set `DB_SOCKET=/cloudsql/PROJECT:REGION:INSTANCE`.
-   - **Public IP:** add the server's address to the instance's authorized networks, download its `server-ca.pem`, and set `DB_HOST` to the instance's IP and `DB_SSL_CA` to that file. The Auth Proxy or Cloud Run socket is simpler and safer.
-4. Set `DB_USER`, `DB_PASSWORD` and `DB_NAME`, then run `npm run db:setup` once. In production also set `NODE_ENV=production`, `ADMIN_PASSWORD` and `STAFF_PASSWORD`.
+1. Create a Supabase project and choose a region close to your users. Keep the project database password private.
+2. Copy the PostgreSQL connection URI from Project Settings > Database into the server's local `.env` as `DATABASE_URL`. Keep `DB_SSL=1`; use the connection pooler URI if the hosting provider requires pooled connections.
+3. Run `npm run db:setup` once to create the tables and sample accounts. For a production deployment, set `NODE_ENV=production`, `ADMIN_PASSWORD` and `STAFF_PASSWORD` before setup; never deploy the sample passwords.
+4. Configure the API host's `DATABASE_URL`, `DB_SSL`, `ALLOWED_ORIGINS` and `NODE_ENV` using its private environment-variable settings. Do not put database credentials in frontend variables or source control.
 
-The server was tested here against MariaDB 10.11, which speaks the same protocol and SQL as MySQL, and the schema uses only features present in MySQL 8.0. It has not been run against a live Cloud SQL instance yet, so do the first `db:setup` and sign-in on a test instance.
+The server-side authentication remains Express-managed; Supabase is only the PostgreSQL database in this migration. The PostgreSQL schema uses quoted camel-case identifiers to preserve the existing API field names. Verify setup and sign-in on a non-production project before importing real employee data.
 
 ## Running the tests
 
-The 28 server tests need a MySQL or MariaDB server with an empty database for tests. They delete everything in it, so the name must end with `_test` or they refuse to run.
+The server tests require a dedicated empty MySQL/PostgreSQL test database. They delete everything in it, so its database name must end with `_test` or they refuse to run. Never point them at a production Supabase database.
 
 ```
-CREATE DATABASE pamhr_test CHARACTER SET utf8mb4;
-CREATE USER 'pamhr'@'%' IDENTIFIED BY 'pamhr-local';
-GRANT ALL ON pamhr_test.* TO 'pamhr'@'%';
+For local PostgreSQL, create `pamhr_test`, then set `TEST_DATABASE_URL` to its PostgreSQL URI. For legacy MySQL, use `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD` and `TEST_DB_NAME`.
 ```
 
-The tests use `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD` and `TEST_DB_NAME` (defaults: `127.0.0.1`, `3306`, `pamhr`, `pamhr-local`, `pamhr_test`). If no test database can be reached, the server tests are skipped with a warning and the 53 calculation tests still run.
+If no test database can be reached, the server tests are skipped with a warning and the domain tests still run.
 
 ## Hosting
 

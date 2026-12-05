@@ -1,4 +1,4 @@
-import { Plus } from '@phosphor-icons/react';
+import { Plus } from 'lucide-react';
 import AttendanceSummary from './AttendanceSummary';
 import DashboardStatCard from './StatCard';
 import PendingLeavePanel from './PendingLeavePanel';
@@ -34,7 +34,7 @@ export default function DashboardPage({
           onClick={onAddEmployee}
           type="button"
         >
-          <Plus aria-hidden="true" className="h-4 w-4 shrink-0" weight="regular" />
+          <Plus aria-hidden="true" className="h-4 w-4 shrink-0" strokeWidth={1.8} />
           Add Employee
         </button>
       </div>

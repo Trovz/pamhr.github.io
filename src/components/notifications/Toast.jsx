@@ -1,8 +1,8 @@
-import { CheckCircle, WarningCircle } from '@phosphor-icons/react';
+import { CheckCircle, CircleAlert } from 'lucide-react';
 
 export default function NotificationToast({ title, message, role = 'success' }) {
   const isSuccess = role === 'success';
-  const Icon = isSuccess ? CheckCircle : WarningCircle;
+  const Icon = isSuccess ? CheckCircle : CircleAlert;
 
   return (
     <div

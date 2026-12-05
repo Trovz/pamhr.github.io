@@ -1,10 +1,10 @@
-import { Clock, UserCheck, UserMinus } from '@phosphor-icons/react';
+import { Clock, UserCheck, UserX } from 'lucide-react';
 import DashboardPanel from './Panel';
 
 const statusIcons = {
   Present: { icon: UserCheck, color: 'text-green-600' },
   Late: { icon: Clock, color: 'text-amber-600' },
-  Absent: { icon: UserMinus, color: 'text-red-600' },
+  Absent: { icon: UserX, color: 'text-red-600' },
 };
 
 export default function AttendanceSummary({ counts, employeeTotal }) {

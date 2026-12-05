@@ -85,12 +85,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 table { font-variant-numeric: tabular-nums; }
 h1, h2, h3 { letter-spacing: -0.01em; }
-.login-screen-bg {
-  background:
-    radial-gradient(ellipse at 12% 15%, rgba(252, 165, 165, .45), transparent 42%),
-    radial-gradient(ellipse at 88% 85%, rgba(254, 202, 202, .55), transparent 44%),
-    #fde8e8;
-}
+.login-screen-bg { background: var(--bg); }
 .login-brand-panel {
   background: var(--side);
   color: var(--side-ink);

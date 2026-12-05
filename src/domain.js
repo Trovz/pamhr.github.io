@@ -36,7 +36,7 @@ export function isDB(value) {
             && (approval.approvedByUserId === null || userIds.has(approval.approvedByUserId)));
 }
 export const DOC_TYPES = ['Appointment Papers', 'Personal Data Sheet', 'PRC License / Eligibility', 'Service Record', 'Medical Certificate', 'Oath of Office'];
-export const NAV = [['dashboard', 'Dashboard'], ['employees', 'Employees'], ['leave', 'Leave'], ['dtr', 'DTR'], ['payroll', 'Payroll'], ['reports', 'Reports'], ['account', 'Account'], ['settings', 'Settings']];
+export const NAV = [['dashboard', 'Dashboard'], ['employees', 'Employees'], ['dtr', 'DTR'], ['leave', 'Leave'], ['payroll', 'Payroll'], ['reports', 'Reports'], ['account', 'Account'], ['settings', 'Settings']];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function randomChars(n) {
     const bytes = crypto.getRandomValues(new Uint8Array(n));
@@ -201,6 +201,29 @@ export function createPayroll(db, e, p, by) {
     r.processedOn = todayISO();
     db.payroll.push(r);
     return r;
+}
+
+export function autoCreatePayrollDrafts(db, asOf = todayISO()) {
+    let created = 0;
+    const active = db.employees.filter((employee) => employee.status === 'Active');
+
+    periods().forEach((period) => {
+        if (period.end >= asOf || db.periodStatus[period.id] === 'Finalized')
+            return;
+
+        const recorded = db.dtr.filter((record) => record.periodId === period.id);
+        if (recorded.length !== active.length)
+            return;
+
+        active.forEach((employee) => {
+            if (db.payroll.some((record) => record.empId === employee.id && record.periodId === period.id))
+                return;
+            createPayroll(db, employee, period, 'System');
+            created++;
+        });
+    });
+
+    return created;
 }
 export function cscLateDays(totalMinutes) {
     const m = Math.max(0, Math.floor(Number(totalMinutes) || 0)), hours = Math.floor(m / 60), rest = m % 60;

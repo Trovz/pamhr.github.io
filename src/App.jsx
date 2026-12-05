@@ -1,15 +1,15 @@
 import { Fragment, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-    BarChart3, CalendarCheck, Check, CheckCircle, CircleAlert, Clock, Copy, Download, Eye,
-    Info, LayoutDashboard, List, Lock, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Pencil,
-    EyeOff, Plus, Printer, RefreshCw, RotateCcw, Trash2, TriangleAlert, Settings, UserRound, Users, WalletCards, X,
+    BarChart3, Briefcase, CalendarCheck, Check, CheckCircle, CircleAlert, Clock, Copy, Database, Download, Eye, FolderOpen,
+    Info, KeyRound, LayoutDashboard, List, Lock, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Pencil, ScrollText, Settings, ShieldCheck,
+    EyeOff, Plus, Printer, RefreshCw, RotateCcw, Trash2, TriangleAlert, UserRound, Users, WalletCards, X,
 } from 'lucide-react';
 import lguLogo from './assets/lgu_logo.png';
 import DashboardPage from './components/dashboard/Page';
 import Dialog from './components/ui/Dialog';
 import NotificationContainer from './components/notifications/Container';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, newRecoveryCode, newTempPassword, cleanCode, createPayroll, cscLateDays, dtrStatus, migrateDtr, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, loadDB, calcLeaveAccrual, isDB, migrateLeaveApprovals, NAV, nid, periodById, periods, r2, saveDB, seed, sgName, todayISO, workdays, } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, newRecoveryCode, newTempPassword, cleanCode, createPayroll, autoCreatePayrollDrafts, cscLateDays, dtrStatus, migrateDtr, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, loadDB, calcLeaveAccrual, isDB, migrateLeaveApprovals, NAV, nid, periodById, periods, r2, saveDB, seed, sgName, todayISO, workdays, } from './domain';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const recordLabel = (t) => { const w = String(t || '').replace(/([a-z])([A-Z])/g, '$1 $2').split(' '); return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' '); };
@@ -40,7 +40,35 @@ function Card({ children, className = '' }) {
     return <section className={classes('min-w-0 overflow-hidden rounded-md border border-line bg-card shadow-card ', className)}>{children}</section>;
 }
 function CardTitle({ children, action }) {
-    return <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4"><h2 className="text-sm font-bold">{children}</h2>{action}</div>;
+    const titleIcons = {
+        'Account information': UserRound,
+        'Recovery code': KeyRound,
+        'Change password': Lock,
+        'User accounts': Users,
+        'Role and access': ShieldCheck,
+        'Departments': Briefcase,
+        'Positions': Briefcase,
+        'Holidays': CalendarCheck,
+        'Salary grades': BarChart3,
+        'Audit log': ScrollText,
+        'Backup and restore': Database,
+        'Data': Database,
+        'Leave requests': CalendarCheck,
+        'Leave credits': CalendarCheck,
+        'Overtime and CTO': Clock,
+        'Payroll register': WalletCards,
+        'Payslip': WalletCards,
+        'Education': Briefcase,
+        'Eligibility': ShieldCheck,
+        'Work experience': Briefcase,
+        'Promotion history': BarChart3,
+        'Employees by department': Users,
+        'Leave balances': CalendarCheck,
+        'Attendance by department': Clock,
+        'Payroll by department': WalletCards,
+    };
+    const Icon = typeof children === 'string' ? titleIcons[children] : null;
+    return <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4"><h2 className="inline-flex items-center gap-2 text-sm font-bold">{Icon && <Icon aria-hidden="true" className="h-4 w-4 text-brand" />}{children}</h2>{action}</div>;
 }
 function Field({ label, name, required, children, className = '' }) {
     return <label className={classes('grid min-w-0 gap-1.5 text-sm font-medium text-ink', className)}><span>{label}{required && <b className="ml-1 text-danger">*</b>}</span>{children || <input className="control" name={name} required={required} />}</label>;
@@ -67,7 +95,18 @@ function Stat({ label, value, hint, children, className = '' }) {
     return <Card className={classes('px-5 py-4', className)}><div className="text-xs font-medium text-muted">{label}</div><div className="mt-1 text-2xl font-bold tracking-tight">{value}</div><div className="mt-1 text-xs text-muted">{hint}</div>{children}</Card>;
 }
 function PageTop({ title, subtitle, actions }) {
-    return <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-bold tracking-tight">{title}</h1><p className="mt-1 text-sm text-muted">{subtitle}</p></div><div className="flex flex-wrap gap-2">{actions}</div></div>;
+    const pageIcons = {
+        Employees: Users,
+        'Employee profile': UserRound,
+        'Leave management': CalendarCheck,
+        'Daily time record': Clock,
+        Payroll: WalletCards,
+        Reports: BarChart3,
+        Account: UserRound,
+        Settings: Settings,
+    };
+    const Icon = pageIcons[title];
+    return <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h1 className="inline-flex items-center gap-2 text-2xl font-bold tracking-tight">{Icon && <Icon aria-hidden="true" className="h-6 w-6 text-brand" />}{title}</h1><p className="mt-1 text-sm text-muted">{subtitle}</p></div><div className="flex flex-wrap gap-2">{actions}</div></div>;
 }
 function Tabs({ items, value, onChange }) {
     return <div role="tablist" className="mb-5 flex gap-1 overflow-x-auto border-b border-line">{items.map(([id, label]) => <button key={id} role="tab" aria-selected={value === id} onClick={() => onChange(id)} className={classes('whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold', value === id ? 'border-brand text-brand' : 'border-transparent text-muted hover:bg-interactive-hover hover:text-interactive-hover-text')}>{label}</button>)}</div>;
@@ -138,16 +177,44 @@ export default function App() {
     });
     useEffect(() => { saveDB(db); }, [db]);
     useEffect(() => {
+        setDb(old => {
+            const copy = structuredClone(old);
+            const created = autoCreatePayrollDrafts(copy);
+            if (!created)
+                return old;
+            copy.audit.unshift({
+                id: nid(copy.audit),
+                ts: new Date().toISOString(),
+                user: 'System',
+                action: 'Created payroll drafts automatically',
+                table: 'Payroll',
+                detail: `${created} records created; requires review and finalization`,
+            });
+            copy.audit = copy.audit.slice(0, 200);
+            return copy;
+        });
+    }, []);
+    useEffect(() => {
         const onHash = () => {
             const key = location.hash.slice(1); if (NAV.some(n => n[0] === key)) {
                 setPage(key);
+                if (key === 'account')
+                    setSettingsTab('account');
+                else if (key === 'settings')
+                    setSettingsTab('ref');
                 if (key !== 'employees')
                     setEmployeeId(null);
             }
         };
         window.addEventListener('hashchange', onHash);
-        if (NAV.some(n => n[0] === location.hash.slice(1)))
-            setPage(location.hash.slice(1));
+        if (NAV.some(n => n[0] === location.hash.slice(1))) {
+            const key = location.hash.slice(1);
+            setPage(key);
+            if (key === 'account')
+                setSettingsTab('account');
+            else if (key === 'settings')
+                setSettingsTab('ref');
+        }
         return () => window.removeEventListener('hashchange', onHash);
     }, []);
     const update = (fn) => setDb(old => { const copy = structuredClone(old); fn(copy); return copy; });
@@ -220,6 +287,10 @@ export default function App() {
         setMobileNav(false);
         if (tab)
             setSettingsTab(tab);
+        else if (next === 'account')
+            setSettingsTab('account');
+        else if (next === 'settings')
+            setSettingsTab('ref');
         if (location.hash !== `#${next}`)
             location.hash = next;
         window.scrollTo(0, 0);
@@ -677,7 +748,7 @@ export default function App() {
         const stats = [
             { label: 'Active employees', value: active, hint: `${db.departments.length} departments` },
             { label: 'Pending leave requests', value: pending.length, hint: `${db.overtime.filter(o => o.status === 'Pending').length} overtime pending for CTO` },
-            { label: `DTR for ${periodById(payPeriod).label}`, value: periodDtr.length, hint: `${Math.max(0, active - periodDtr.length)} active employees not recorded` },
+            { label: `DTR for ${periodById(payPeriod).label}`, value: periodDtr.length, hint: `${Math.max(0, active - periodDtr.length)} active employees missing DTR — payroll draft blocked` },
             { label: `Payroll for ${period.label}`, value: fm0(payroll.reduce((s, r) => s + r.net, 0)), hint: `${payroll.length} records, net pay` },
         ];
         const pendingLeaves = pending.map(leave => ({
@@ -697,6 +768,7 @@ export default function App() {
 
         return <DashboardPage
             userName={activeUser.name}
+            userRole={activeUser.role}
             stats={stats}
             attendanceCounts={statusCounts}
             activeEmployees={active}
@@ -710,13 +782,13 @@ export default function App() {
     };
     const employeeList = () => {
         const list = employees.filter(e => (!query || `${ename(e)}${e.no}`.toLowerCase().includes(query.toLowerCase())) && (!filters.dept || String(e.deptId) === filters.dept) && (!filters.type || String(e.typeId) === filters.type) && (!filters.status || e.status === filters.status));
-        return <><PageTop title="Employees" subtitle={`${employees.length} employees`} actions={<Button tone="primary" onClick={() => open('employee')}>Add employee</Button>} />
+        return <><PageTop title="Employees" subtitle={`${employees.length} employees`} actions={<Button tone="primary" onClick={() => open('employee')}><Plus aria-hidden="true" className="h-4 w-4" />Add employee</Button>} />
             <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4"><Input type="search" placeholder="Search name or employee no." aria-label="Search employees" value={query} onChange={(e) => setQuery(e.target.value)} />
                 <Select value={filters.dept} onChange={(e) => setFilters({ ...filters, dept: e.target.value })} options={[['', 'Department: All'], ...db.departments.map(d => [d.id, d.name])]} />
                 <Select value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })} options={[['', 'Type: All'], ...db.types.map(d => [d.id, d.name])]} />
                 <Select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} options={[['', 'Status: All'], ['Active', 'Status: Active'], ['Inactive', 'Status: Inactive']]} />
             </div>
-            <Card>{list.length ? <Table headers={['Employee', 'Position', 'Department', 'Type', 'Salary grade', 'Date hired', 'Status', '']}>{list.map(e => {
+            <Card>{list.length ? <Table headers={['Employee', 'Position', 'Department', 'Type', 'Salary grade', 'Date hired', 'Status', 'Action']}>{list.map(e => {
                 const onLeave = db.leaves.some(l => l.empId === e.id && l.status === 'Approved' && l.start <= todayISO() && l.end >= todayISO());
                 return tableRow(<>
                     {cell(<Person employee={e} />, 'min-w-[220px]')}
@@ -726,7 +798,10 @@ export default function App() {
                     {cell(sgName(db, e.sgId), 'whitespace-nowrap')}
                     {cell(fd(e.hired), 'whitespace-nowrap')}
                     {cell(<Badge>{onLeave ? 'On Leave' : e.status}</Badge>)}
-                    {cell(rowActions(<Button size="small" onClick={(ev) => { ev.stopPropagation(); open('employee', e.id); }}>Edit</Button>, <Button size="small" tone="ghost" className="!text-danger" aria-label={`Delete ${ename(e)}`} title="Delete employee" onClick={(ev) => { ev.stopPropagation(); confirm('deleteEmployee', e.id); }}><Trash2 aria-hidden="true" className="h-3.5 w-3.5" /></Button>))}
+                    {cell(rowActions(
+                        <Button size="small" aria-label={`Edit ${ename(e)}`} title="Edit employee" onClick={(ev) => { ev.stopPropagation(); open('employee', e.id); }}><Pencil aria-hidden="true" className="h-3.5 w-3.5" />Edit</Button>,
+                        <Button size="small" tone="ghost" className="!text-danger" aria-label={`Delete ${ename(e)}`} title="Delete employee" onClick={(ev) => { ev.stopPropagation(); confirm('deleteEmployee', e.id); }}><Trash2 aria-hidden="true" className="h-3.5 w-3.5" />Delete</Button>
+                    ))}
                 </>, e.id, () => showEmployee(e.id));
             })}</Table> : <Empty>No employees match these filters. Clear the search or add a new employee.</Empty>}</Card>
         </>;
@@ -740,25 +815,25 @@ export default function App() {
         let body;
         if (profileTab === 'info')
             body = <div className="grid gap-5 xl:grid-cols-2">
-                <div className="grid content-start gap-5"><Card><CardTitle>Personal information</CardTitle>{info([['Full name', ename(e)], ['Birthdate', fd(e.birth)], ['Sex', e.sex], ['Civil status', e.civil], ['Contact no.', e.contact], ['Email', e.email], ['Address', e.address]])}</Card>
-                    <Card><CardTitle>Employment details</CardTitle>{info([['Department', get('departments', e.deptId)?.name], ['Position', get('positions', e.posId)?.title], ['Plantilla item no.', get('positions', e.posId)?.item], ['Employment type', get('types', e.typeId)?.name], ['Work schedule', get('schedules', e.schedId)?.name], ['Employment status', e.status], ['RHU Personnel (hazard pay)', e.rhu ? 'Yes' : 'No']])}</Card></div>
-                <div className="grid content-start gap-5"><Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => setProfileTab('docs')}>Manage</Button>}>201 File Documents</CardTitle>{db.docs.filter(d => d.empId === e.id).map(d => <div className="flex items-center justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={d.type}>{d.type}<Badge>{d.date ? 'On file' : 'Missing'}</Badge></div>)}</Card>
-                    <Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => { setCreditEmployee(e.id); go('leave'); }}>View</Button>}>Leave credits</CardTitle>{credits(e.id).map(x => <div className="flex justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={x.type.id}>{x.type.name}<b>{x.remaining} / {x.credit.total} days</b></div>)}</Card></div>
+                <div className="grid content-start gap-5"><Card><CardTitle><span className="inline-flex items-center gap-2"><UserRound aria-hidden="true" className="h-4 w-4 text-brand" />Personal information</span></CardTitle>{info([['Full name', ename(e)], ['Birthdate', fd(e.birth)], ['Sex', e.sex], ['Civil status', e.civil], ['Contact no.', e.contact], ['Email', e.email], ['Address', e.address]])}</Card>
+                    <Card><CardTitle><span className="inline-flex items-center gap-2"><Briefcase aria-hidden="true" className="h-4 w-4 text-brand" />Employment details</span></CardTitle>{info([['Department', get('departments', e.deptId)?.name], ['Position', get('positions', e.posId)?.title], ['Plantilla item no.', get('positions', e.posId)?.item], ['Employment type', get('types', e.typeId)?.name], ['Work schedule', get('schedules', e.schedId)?.name], ['Employment status', e.status], ['RHU Personnel (hazard pay)', e.rhu ? 'Yes' : 'No']])}</Card></div>
+                <div className="grid content-start gap-5"><Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => setProfileTab('docs')}>Manage</Button>}><span className="inline-flex items-center gap-2"><FolderOpen aria-hidden="true" className="h-4 w-4 text-brand" />201 File Documents</span></CardTitle>{db.docs.filter(d => d.empId === e.id).map(d => <div className="flex items-center justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={d.type}>{d.type}<Badge>{d.date ? 'On file' : 'Missing'}</Badge></div>)}</Card>
+                    <Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => { setCreditEmployee(e.id); go('leave'); }}>View</Button>}><span className="inline-flex items-center gap-2"><CalendarCheck aria-hidden="true" className="h-4 w-4 text-brand" />Leave credits</span></CardTitle>{credits(e.id).map(x => <div className="flex justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={x.type.id}>{x.type.name}<b>{x.remaining} / {x.credit.total} days</b></div>)}</Card></div>
             </div>;
         else if (profileTab === 'docs') {
             const rows = db.docs.filter(d => d.empId === e.id);
-            body = <Card><CardTitle>201 File Documents</CardTitle>{rows.length ? <Table headers={['Document', 'Status', 'Date filed', '']}>{rows.map(d => tableRow(<>{cell(d.type)}{cell(<Badge>{d.date ? 'On file' : 'Missing'}</Badge>)}{cell(fd(d.date))}{cell(<Button size="small" onClick={() => open('doc', e.id, d.type)}>{d.date ? 'Mark missing' : 'Mark as filed today'}</Button>)}</>, d.type))}</Table> : <Empty>No documents configured.</Empty>}</Card>;
+            body = <Card><CardTitle><span className="inline-flex items-center gap-2"><FolderOpen aria-hidden="true" className="h-4 w-4 text-brand" />201 File Documents</span></CardTitle>{rows.length ? <Table headers={['Document', 'Status', 'Date filed', 'Action']}>{rows.map(d => tableRow(<>{cell(d.type)}{cell(<Badge>{d.date ? 'On file' : 'Missing'}</Badge>)}{cell(fd(d.date))}{cell(<Button size="small" onClick={() => open('doc', e.id, d.type)}>{d.date ? 'Mark missing' : 'Mark as filed today'}</Button>)}</>, d.type))}</Table> : <Empty>No documents configured.</Empty>}</Card>;
         }
         else if (profileTab === 'edu' || profileTab === 'elig' || profileTab === 'work') {
             const configs = { edu: ['Education', 'education', ['Level', 'School', 'Course', 'Year graduated'], ['level', 'school', 'course', 'year']], elig: ['Eligibility', 'eligibility', ['Examination / license', 'Rating', 'Exam date', 'License no.'], ['name', 'rating', 'date', 'license']], work: ['Work experience', 'experience', ['Agency', 'Position', 'From', 'To'], ['agency', 'position', 'from', 'to']] };
             const [title, tableName, headers, keys] = configs[profileTab], rows = db[tableName].filter((x) => x.empId === e.id);
-            body = <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open(tableName, e.id)}>Add</Button>}>{title}</CardTitle>{rows.length ? <Table headers={[...headers, '']}>{rows.map((r) => tableRow(<>{keys.map((key) => cell(key === 'date' || key === 'from' || key === 'to' ? fd(r[key]) : r[key] || '—', 'whitespace-nowrap'))}{cell(<Button size="small" onClick={() => open('removeRecord', r.id, tableName)}>Remove</Button>)}</>, r.id))}</Table> : <Empty>{`No ${title.toLowerCase()} records yet.`}</Empty>}</Card>;
+            body = <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open(tableName, e.id)}>Add</Button>}>{title}</CardTitle>{rows.length ? <Table headers={[...headers, 'Action']}>{rows.map((r) => tableRow(<>{keys.map((key) => cell(key === 'date' || key === 'from' || key === 'to' ? fd(r[key]) : r[key] || '—', 'whitespace-nowrap'))}{cell(<Button size="small" onClick={() => open('removeRecord', r.id, tableName)}>Remove</Button>)}</>, r.id))}</Table> : <Empty>{`No ${title.toLowerCase()} records yet.`}</Empty>}</Card>;
         }
         else {
             const rows = db.promotions.filter(x => x.empId === e.id).sort((a, b) => b.date.localeCompare(a.date));
             body = <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open('promotion', e.id)}>Record promotion</Button>}>Promotion history</CardTitle>{rows.length ? <Table headers={['Date', 'From position', 'To position', 'From grade', 'To grade']}>{rows.map(r => tableRow(<>{cell(fd(r.date))}{cell(r.oldPos)}{cell(r.newPos)}{cell(r.oldSg)}{cell(r.newSg)}</>, r.id))}</Table> : <Empty>No promotions recorded.</Empty>}</Card>;
         }
-        return <><PageTop title="Employee profile" subtitle={<><button className="text-brand" onClick={() => setEmployeeId(null)}>Employees</button> › {e.no}</>} actions={<><Button onClick={() => open('employee', e.id)}>Edit</Button><Button tone="primary" onClick={() => open('promotion', e.id)}>Record promotion</Button></>} />
+        return <><PageTop title="Employee profile" subtitle={<><button className="text-brand" onClick={() => setEmployeeId(null)}>Employees</button> › {e.no}</>} actions={<><Button aria-label={`Edit ${ename(e)}`} title="Edit employee" onClick={() => open('employee', e.id)}><Pencil aria-hidden="true" className="h-4 w-4" />Edit</Button><Button tone="primary" onClick={() => open('promotion', e.id)}><Plus aria-hidden="true" className="h-4 w-4" />Record promotion</Button></>} />
             <Card className="mb-5"><div className="flex flex-wrap items-center gap-4 p-5"><span className="avatar h-14 w-14 text-lg">{ini(e)}</span><div className="min-w-[190px] flex-1"><h2 className="text-xl font-bold">{ename(e)}</h2><p className="text-sm text-muted">{get('positions', e.posId)?.title} · {get('departments', e.deptId)?.name}</p><div className="mt-2 flex gap-2"><Badge>{e.status}</Badge><Badge>{get('types', e.typeId)?.name}</Badge>{e.rhu && <Badge>RHU Personnel · Hazard Pay</Badge>}</div></div><div className="grid grid-cols-2 gap-4 text-sm lg:grid-cols-4"><div><small className="block text-muted">Employee no.</small><b>{e.no}</b></div><div><small className="block text-muted">Date hired</small><b>{fd(e.hired)}</b></div><div><small className="block text-muted">Salary grade</small><b>{sgName(db, e.sgId)}</b></div><div><small className="block text-muted">Monthly rate</small><b>{fm(salary?.rate || 0)}</b></div></div></div></Card>
             <Tabs items={tabItems} value={profileTab} onChange={setProfileTab} />{body}
         </>;
@@ -774,8 +849,8 @@ export default function App() {
         return <><PageTop title="Leave management" subtitle="Leave requests, approvals, leave credits and overtime (CTO)" actions={<><Button onClick={() => open('overtime')}>Add overtime</Button><Button tone="primary" onClick={() => open('leave')}>New leave request</Button></>} />
             <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="Pending requests" value={pending} hint="Awaiting approval" /><Stat label="Approved requests" value={approved.length} hint={`${r2(approved.reduce((s, l) => s + l.days, 0))} days total`} /><Stat label="Pending overtime" value={db.overtime.filter(o => o.status === 'Pending').length} hint="For CTO approval" /><Stat label="CTO Earned" value={`${r2(cto)} d`} hint="From approved overtime" /></div>
             <Tabs items={[['requests', 'Leave requests'], ['ot', 'Overtime and CTO']]} value={leaveTab} onChange={setLeaveTab} />
-            {leaveTab === 'requests' ? <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)]"><Card><CardTitle action={<Select value={leaveFilter} onChange={(e) => setLeaveFilter(e.target.value)} options={[['', 'All statuses'], ['Pending', 'Pending'], ['Approved', 'Approved'], ['Rejected', 'Rejected']]} />}>Leave requests</CardTitle>{requests.length ? <Table headers={['Employee', 'Leave type', 'Dates', 'Days', 'Reason', 'Status', '']}>{requests.map(l => tableRow(<>{cell(empName(l.empId))}{cell(get('leaveTypes', l.typeId)?.name)}{cell(fdr(l.start, l.end))}{cell(l.days)}{cell(l.reason)}{cell(<Badge>{l.status}</Badge>)}{cell(rowActions(l.status === 'Pending' ? <Button size="small" onClick={() => open('review', l.id)}>Review</Button> : null, <Button size="small" onClick={() => open('leaveApprovalHistory', l.id)}>History</Button>, <Button size="small" onClick={() => confirm('deleteLeave', l.id)}>Remove</Button>))}</>, l.id))}</Table> : <Empty>No leave requests. Use New Leave Request to file one.</Empty>}</Card>{creditsBlock}</div> :
-                <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open('overtime')}>Add overtime</Button>}>Overtime and CTO</CardTitle><p className="px-5 py-3 text-sm text-muted">Overtime is paid back as compensatory time-off, not cash. Sample rule: 1 hour of overtime earns 1.25 hours of CTO (÷ 8 hours per day).</p>{overtime.length ? <Table headers={['Employee', 'Date', 'Hours', 'CTO earned (days)', 'Status', '']}>{overtime.map(o => tableRow(<>{cell(empName(o.empId))}{cell(fd(o.date))}{cell(o.hours)}{cell(o.cto.toFixed(2))}{cell(<Badge>{o.status}</Badge>)}{cell(o.status === 'Pending' ? rowActions(<Button size="small" onClick={() => doAction('approveOt', o.id)}>Approve</Button>, <Button size="small" onClick={() => doAction('rejectOt', o.id)}>Reject</Button>) : null)}</>, o.id))}</Table> : <Empty>No overtime filed yet.</Empty>}</Card>}
+            {leaveTab === 'requests' ? <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)]"><Card><CardTitle action={<Select value={leaveFilter} onChange={(e) => setLeaveFilter(e.target.value)} options={[['', 'All statuses'], ['Pending', 'Pending'], ['Approved', 'Approved'], ['Rejected', 'Rejected']]} />}>Leave requests</CardTitle>{requests.length ? <Table headers={['Employee', 'Leave type', 'Dates', 'Days', 'Reason', 'Status', 'Action']}>{requests.map(l => tableRow(<>{cell(empName(l.empId))}{cell(get('leaveTypes', l.typeId)?.name)}{cell(fdr(l.start, l.end))}{cell(l.days)}{cell(l.reason)}{cell(<Badge>{l.status}</Badge>)}{cell(rowActions(l.status === 'Pending' ? <Button size="small" onClick={() => open('review', l.id)}>Review</Button> : null, <Button size="small" onClick={() => open('leaveApprovalHistory', l.id)}>History</Button>, <Button size="small" onClick={() => confirm('deleteLeave', l.id)}>Remove</Button>))}</>, l.id))}</Table> : <Empty>No leave requests. Use New Leave Request to file one.</Empty>}</Card>{creditsBlock}</div> :
+                <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open('overtime')}>Add overtime</Button>}>Overtime and CTO</CardTitle><p className="px-5 py-3 text-sm text-muted">Overtime is paid back as compensatory time-off, not cash. Sample rule: 1 hour of overtime earns 1.25 hours of CTO (÷ 8 hours per day).</p>{overtime.length ? <Table headers={['Employee', 'Date', 'Hours', 'CTO earned (days)', 'Status', 'Action']}>{overtime.map(o => tableRow(<>{cell(empName(o.empId))}{cell(fd(o.date))}{cell(o.hours)}{cell(o.cto.toFixed(2))}{cell(<Badge>{o.status}</Badge>)}{cell(o.status === 'Pending' ? rowActions(<Button size="small" onClick={() => doAction('approveOt', o.id)}>Approve</Button>, <Button size="small" onClick={() => doAction('rejectOt', o.id)}>Reject</Button>) : null)}</>, o.id))}</Table> : <Empty>No overtime filed yet.</Empty>}</Card>}
         </>;
     };
     const dtrPage = () => {
@@ -786,7 +861,7 @@ export default function App() {
         return <><PageTop title="Daily time record" subtitle="Final days per pay period from the employee’s submitted DTR" actions={<Button tone="primary" onClick={() => open('dtr')}>Add record</Button>} />
             <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2"><Select className="control w-full sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setDtrPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /><span className="text-sm text-muted">Working days: <b className="text-ink">{workingDays}</b></span></div>
             <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="DTR Recorded" value={`${recorded.length} of ${rows.length}`} hint="Active employees" /><Stat label="Days absent" value={absentTotal} hint="Deducted in payroll" /><Stat label="Late" value={lateText(lateTotal)} hint="Deducted using the CSC table" /><Stat label="Not recorded" value={rows.length - recorded.length} hint="Needed before processing payroll" /></div>
-            <Card><Table headers={['Employee', 'Days present', 'Days absent', 'Late', 'Late (days)', 'Status', '']}>{rows.map(({ e, record }) => tableRow(<>{cell(empName(e.id), 'min-w-[180px]')}{cell(record ? record.present : '—')}{cell(record ? record.absent : '—')}{cell(record ? lateText(record.lateMin) : '—')}{cell(record ? cscLateDays(record.lateMin).toFixed(3) : '—')}{cell(<Badge>{dtrStatus(record)}</Badge>)}{cell(record ? rowActions(<Button size="small" onClick={() => open('dtr', record.id)}>Edit</Button>, <Button size="small" onClick={() => confirm('deleteDtr', record.id)}>Remove</Button>) : <Button size="small" onClick={() => open('dtr', undefined, { empId: e.id })}>Add</Button>)}</>, e.id))}</Table></Card>
+            <Card><Table headers={['Employee', 'Days present', 'Days absent', 'Late', 'Late (days)', 'Status', 'Action']}>{rows.map(({ e, record }) => tableRow(<>{cell(empName(e.id), 'min-w-[180px]')}{cell(record ? record.present : '—')}{cell(record ? record.absent : '—')}{cell(record ? lateText(record.lateMin) : '—')}{cell(record ? cscLateDays(record.lateMin).toFixed(3) : '—')}{cell(<Badge>{dtrStatus(record)}</Badge>)}{cell(record ? rowActions(<Button size="small" onClick={() => open('dtr', record.id)}>Edit</Button>, <Button size="small" onClick={() => confirm('deleteDtr', record.id)}>Remove</Button>) : <Button size="small" onClick={() => open('dtr', undefined, { empId: e.id })}>Add</Button>)}</>, e.id))}</Table></Card>
         </>;
     };
     const payrollPage = () => {
@@ -882,16 +957,20 @@ export default function App() {
         </>;
     };
     const settingsPage = () => {
-        const tabs = [['ref', 'Reference data'], ['audit', 'Audit log'], ['data', 'Data']];
-        return <><PageTop title="Settings" subtitle="Reference data, audit log and data backup" /><Tabs items={tabs} value={settingsTab} onChange={setSettingsTab} />
-            {settingsTab === 'ref' && <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+        const accountView = page === 'account';
+        const tabs = accountView ? [] : [['ref', 'Reference data'], ['audit', 'Audit log'], ['data', 'Data']];
+        return <><PageTop title={accountView ? 'Account' : 'Settings'} subtitle={accountView ? 'Profile, password and account access' : 'Reference data, audit log and backups'} actions={<Button onClick={() => confirm('logout')}>Sign out</Button>} />{tabs.length > 0 && <Tabs items={tabs} value={settingsTab} onChange={setSettingsTab} />}
+            {(accountView || settingsTab === 'account') && <><div className="grid gap-5 xl:grid-cols-2"><div className="grid content-start gap-5"><Card><CardTitle>Account information</CardTitle><div className="grid gap-4 p-5 sm:grid-cols-2">{[['Display name', activeUser.name], ['Username', activeUser.username], ['Email', activeUser.email], ['Role', activeUser.role], ['Access scope', 'All departments'], ['Last sign-in', activeUser.lastLogin ? new Date(activeUser.lastLogin).toLocaleString('en-US') : 'This session']].map(([k, v]) => <div key={k}><small className="block text-muted">{k}</small><b>{v}</b></div>)}</div></Card><Card><CardTitle>Recovery code</CardTitle><form onSubmit={handleSubmit} data-form="recoveryCode" className="grid gap-3 p-5"><p className="text-sm text-muted">Use this code on the sign-in page if you forget your password. Making a new code cancels the old one.</p>{secret?.kind === 'code' && <Notice kind="info">Your new recovery code is <b className="select-all font-mono tracking-wide">{secret.code}</b>. Write it down now; it will not be shown again.</Notice>}<Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">{activeUser.recoveryCode ? 'Make a new recovery code' : 'Create recovery code'}</Button></form></Card></div><div className="grid content-start gap-5"><Card><CardTitle>Change password</CardTitle><form onSubmit={handleSubmit} data-form="password" className="grid gap-3 p-5"><Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Field label="New password (8+ characters)" required><Input name="next" type="password" minLength={8} autoComplete="new-password" required /></Field><Field label="Confirm new password" required><Input name="confirm" type="password" autoComplete="new-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">Update password</Button></form></Card></div></div>
+                {admins && <Card className="mt-5"><CardTitle>User accounts</CardTitle>{secret?.kind === 'temp' && <div className="p-5 pb-0"><Notice kind="info">Temporary password for <b>{secret.username}</b>: <b className="select-all font-mono tracking-wide">{secret.password}</b>. Give it to the user and ask them to change it under My Account. It will not be shown again.</Notice></div>}{db.users.map(u => <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm first:border-t-0" key={u.id}><span><b>{u.username}</b> <small className="text-muted">{u.role}</small></span>{u.id !== activeUser.id ? <Button size="small" onClick={() => resetUserPassword(u.id)}>Reset password</Button> : <small className="text-muted">Change your own under My Account</small>}</div>)}</Card>}
+                <Card className="mt-5"><CardTitle>Role and access</CardTitle><Table headers={['Module', 'Administrator', 'HR Staff']}><>{[['Employees & 201 files', 'Manage', 'Add and edit; cannot delete'], ['Leave management', 'Approve', 'Approve'], ['Daily time record', 'Manage', 'Manage'], ['Payroll', 'Process, finalize, remove', 'Process only'], ['Reference data and audit log', 'Manage', 'View']].map((r, i) => tableRow(<>{cell(r[0])}{cell(<Badge>{r[1]}</Badge>)}{cell(<Badge>{r[2]}</Badge>)}</>, i))}</></Table></Card></>}
+            {!accountView && settingsTab === 'ref' && <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
                 <Card><CardTitle action={admins && <Button size="small" tone="primary" onClick={() => open('department')}>Add</Button>}>Departments</CardTitle>{db.departments.map(d => <div className="flex justify-between border-t border-line px-5 py-3 text-sm" key={d.id}>{d.name}{admins && <Button size="small" onClick={() => open('removeRef', d.id, 'departments')}>Remove</Button>}</div>)}</Card>
                 <Card><CardTitle action={admins && <Button size="small" tone="primary" onClick={() => open('position')}>Add</Button>}>Positions</CardTitle>{db.positions.map(d => <div className="flex justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={d.id}><span>{d.title} <small className="text-muted">{d.item}</small></span>{admins && <Button size="small" onClick={() => open('removeRef', d.id, 'positions')}>Remove</Button>}</div>)}</Card>
                 <Card><CardTitle action={admins && <Button size="small" tone="primary" onClick={() => open('holiday')}>Add</Button>}>Holidays</CardTitle>{db.holidays.length ? [...db.holidays].sort((a, b) => a.date.localeCompare(b.date)).map(h => <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={h.id}><span>{h.name} <small className="text-muted">{fd(h.date)}</small></span>{admins && <Button size="small" onClick={() => open('removeHoliday', h.id)}>Remove</Button>}</div>) : <Empty>No holidays yet. Add the national and local holidays so working days are counted correctly.</Empty>}</Card>
                 <Card><CardTitle>Salary grades</CardTitle>{db.salaryGrades.map(s => <div className="flex justify-between border-t border-line px-5 py-3 text-sm" key={s.id}><span>SG-{s.grade} · Step {s.step}</span><b>{fm(s.rate)}</b></div>)}</Card>
             </div>}
-            {settingsTab === 'audit' && <Card><CardTitle>Audit log</CardTitle>{db.audit.length ? <Table headers={['Time', 'User', 'Action', 'Record', 'Detail']}>{db.audit.map(a => tableRow(<>{cell(stampFmt.format(new Date(a.ts)))}{cell(a.user)}{cell(a.action)}{cell(recordLabel(a.table))}{cell(a.detail || '')}</>, a.id))}</Table> : <Empty>No activity recorded yet.</Empty>}</Card>}
-            {settingsTab === 'data' && <div className="grid gap-5">
+            {!accountView && settingsTab === 'audit' && <Card><CardTitle>Audit log</CardTitle>{db.audit.length ? <Table headers={['Time', 'User', 'Action', 'Record', 'Detail']}>{db.audit.map(a => tableRow(<>{cell(stampFmt.format(new Date(a.ts)))}{cell(a.user)}{cell(a.action)}{cell(recordLabel(a.table))}{cell(a.detail || '')}</>, a.id))}</Table> : <Empty>No activity recorded yet.</Empty>}</Card>}
+            {!accountView && settingsTab === 'data' && <div className="grid gap-5">
                 <Card><CardTitle>Backup and restore</CardTitle><div className="grid max-w-2xl gap-4 p-5">
                     <Notice kind="warning">Backups contain sensitive employee records and account passwords in an unencrypted JSON file. Save them only in a secure, access-controlled location. Restoring replaces all data currently stored in this browser.</Notice>
                     <p className="text-sm text-muted">Backups are JSON files and can be restored in PamHR. Only valid PamHR v2 files are accepted. Restoring signs you out.</p>

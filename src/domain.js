@@ -172,16 +172,36 @@ export function seed() {
     db.employees.filter((e) => e.status === 'Active').forEach((e) => createPayroll(db, e, p, 'hr.admin'));
     return db;
 }
-export function periods() {
+// Pay periods are generated from the calendar: the 1st–15th ("a") and the 16th–end of month ("b").
+// The list starts when the system went live and runs to a few months past today, so it never runs out.
+export const FIRST_PERIOD_MONTH = '2026-10';
+export const MONTHS_AHEAD = 3;
+const periodOf = (y, m, half) => {
+    const mm = String(m + 1).padStart(2, '0'), last = new Date(y, m + 1, 0).getDate();
+    const start = `${y}-${mm}-${half === 'a' ? '01' : '16'}`, end = `${y}-${mm}-${half === 'a' ? '15' : last}`;
+    return { id: `${y}-${mm}-${half}`, start, end, label: fdr(start, end).replace(/, \d{4}$/, '') + ', ' + y };
+};
+export function periods(asOf = todayISO()) {
+    const [fy, fm] = FIRST_PERIOD_MONTH.split('-').map(Number), [ty, tm] = asOf.split('-').map(Number);
+    const count = Math.max(1, (ty - fy) * 12 + (tm - fm) + 1 + MONTHS_AHEAD);
     const out = [];
-    Array.from({ length: 12 }, (_, i) => [2026 + Math.floor((9 + i) / 12), (9 + i) % 12]).forEach(([y, m]) => {
-        const last = new Date(y, m + 1, 0).getDate(), mm = String(m + 1).padStart(2, '0');
-        out.push({ id: `${y}-${mm}-a`, start: `${y}-${mm}-01`, end: `${y}-${mm}-15` }, { id: `${y}-${mm}-b`, start: `${y}-${mm}-16`, end: `${y}-${mm}-${last}` });
-    });
-    out.forEach(p => p.label = fdr(p.start, p.end).replace(/, \d{4}$/, '') + ', ' + p.start.slice(0, 4));
+    for (let i = 0; i < count; i++) {
+        const y = fy + Math.floor((fm - 1 + i) / 12), m = (fm - 1 + i) % 12;
+        out.push(periodOf(y, m, 'a'), periodOf(y, m, 'b'));
+    }
     return out;
 }
-export const periodById = (id) => periods().find(p => p.id === id);
+export function periodById(id) {
+    const m = /^(\d{4})-(\d{2})-([ab])$/.exec(String(id || ''));
+    if (!m || +m[2] < 1 || +m[2] > 12)
+        return undefined;
+    return periodOf(+m[1], +m[2] - 1, m[3]);
+}
+export function periodForDate(date) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || ''));
+    return m ? periodById(`${m[1]}-${m[2]}-${+m[3] <= 15 ? 'a' : 'b'}`) : undefined;
+}
+export const currentPeriodId = (asOf = todayISO()) => periodForDate(asOf).id;
 export function calcPay(db, e, p) {
     const sg = db.salaryGrades.find(s => s.id === e.sgId), monthly = sg ? sg.rate : 0, basic = r2(monthly / 2), hazard = e.rhu ? r2(basic * .1) : 0;
     const other = r2(db.empAllow.filter(a => a.empId === e.id).reduce((s, a) => s + (db.allowances.find(x => x.id === a.allowId)?.monthly ?? 0) / 2, 0));
@@ -207,7 +227,7 @@ export function autoCreatePayrollDrafts(db, asOf = todayISO()) {
     let created = 0;
     const active = db.employees.filter((employee) => employee.status === 'Active');
 
-    periods().forEach((period) => {
+    periods(asOf).forEach((period) => {
         if (period.end >= asOf || db.periodStatus[period.id] === 'Finalized')
             return;
 
@@ -241,7 +261,7 @@ export function migrateDtr(db) {
     const schedule = db.schedules[0], late = (d) => (d.amIn ? Math.max(0, mins(d.amIn) - mins(schedule.amIn)) : 0) + (d.pmIn ? Math.max(0, mins(d.pmIn) - mins(schedule.pmIn)) : 0);
     const groups = new Map();
     db.dtr.filter(d => d.date !== undefined).forEach(d => {
-        const period = periods().find(p => d.date >= p.start && d.date <= p.end);
+        const period = periodForDate(d.date);
         if (!period)
             return;
         const key = `${d.empId}|${period.id}`, g = groups.get(key) || { empId: d.empId, periodId: period.id, present: 0, absent: 0, lateMin: 0 };
@@ -258,11 +278,11 @@ export function migrateDtr(db) {
     return db;
 }
 export function holidayLocked(db, date) {
-    const p = periods().find(x => date >= x.start && date <= x.end);
+    const p = periodForDate(date);
     return Boolean(p && db.periodStatus[p.id] === 'Finalized');
 }
 export function resyncDtrForDate(db, date) {
-    const p = periods().find(x => date >= x.start && date <= x.end);
+    const p = periodForDate(date);
     if (!p || db.periodStatus[p.id] === 'Finalized')
         return 0;
     const total = workdays(db, p.start, p.end);

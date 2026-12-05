@@ -1,18 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, isDB, migrateDtr, mins, periodById, periods, r2, seed, workdays, autoCreatePayrollDrafts } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, isDB, migrateDtr, mins, periodById, periodForDate, currentPeriodId, periods, r2, seed, workdays, autoCreatePayrollDrafts } from './domain';
 
 const emp = (db, id) => db.employees.find((e) => e.id === id);
 
 describe('periods', () => {
-  it('covers 12 months starting October 2026 with two periods each', () => {
-    const list = periods();
-    expect(list).toHaveLength(24);
+  it('starts October 2026 and runs three months past today', () => {
+    const list = periods('2026-12-05');
     expect(list[0].id).toBe('2026-10-a');
-    expect(list.at(-1).id).toBe('2027-09-b');
+    expect(list.at(-1).id).toBe('2027-03-b');
+    expect(list).toHaveLength(12);
+  });
+
+  it('keeps growing after September 2027', () => {
+    const list = periods('2028-06-20');
+    expect(list[0].id).toBe('2026-10-a');
+    expect(list.at(-1).id).toBe('2028-09-b');
+    expect(list.some((p) => p.id === '2027-10-a')).toBe(true);
+  });
+
+  it('finds any valid period by id and by date', () => {
+    expect(periodById('2030-02-b')).toMatchObject({ start: '2030-02-16', end: '2030-02-28' });
+    expect(periodById('2028-02-b').end).toBe('2028-02-29');
+    expect(periodById('2026-13-a')).toBeUndefined();
+    expect(periodById('nope')).toBeUndefined();
+    expect(periodForDate('2027-11-15').id).toBe('2027-11-a');
+    expect(periodForDate('2027-11-16').id).toBe('2027-11-b');
+    expect(currentPeriodId('2027-01-31')).toBe('2027-01-b');
   });
 
   it('has unique ids and correct month ends', () => {
-    const list = periods();
+    const list = periods('2027-06-01');
     expect(new Set(list.map((p) => p.id)).size).toBe(list.length);
     expect(list.find((p) => p.id === '2027-02-b').end).toBe('2027-02-28');
     expect(list.find((p) => p.id === '2026-12-b').end).toBe('2026-12-31');

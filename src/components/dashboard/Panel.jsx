@@ -1,9 +1,9 @@
-import { CalendarCheck, Clock, FolderOpen, ScrollText } from 'lucide-react';
+import { CalendarCheck, Clock, FolderOpen, Scroll } from '@phosphor-icons/react';
 
 export default function DashboardPanel({ title, action, children }) {
   const icons = {
     'Attendance this period': Clock,
-    'Recent activity': ScrollText,
+    'Recent activity': Scroll,
     'Pending leave requests': CalendarCheck,
     '201 File Documents': FolderOpen,
   };

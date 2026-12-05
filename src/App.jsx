@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-    BarChart3, Briefcase, CalendarCheck, Check, CheckCircle, CircleAlert, Clock, Copy, Database, Download, Eye, FolderOpen,
-    Info, KeyRound, LayoutDashboard, List, Lock, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Pencil, ScrollText, Settings, ShieldCheck,
-    EyeOff, Plus, Printer, RefreshCw, RotateCcw, Trash2, TriangleAlert, UserRound, Users, WalletCards, X,
-} from 'lucide-react';
+    ArrowCounterClockwise, ArrowsClockwise, Briefcase, CalendarCheck, ChartBar, Check, CheckCircle, Clock, Copy, Database, Download, Eye, EyeSlash, FolderOpen,
+    Gear, Info, Key, List, Lock, Pencil, Plus, Printer, Scroll, ShieldCheck, SignIn, SignOut, Sidebar, SidebarSimple, SquaresFour, Trash, User, Users,
+    Wallet, Warning, WarningCircle, X,
+} from '@phosphor-icons/react';
 import lguLogo from './assets/lgu_logo.png';
 import DashboardPage from './components/dashboard/Page';
 import Dialog from './components/ui/Dialog';
@@ -20,7 +20,7 @@ function Button({ children, tone = 'default', size = 'normal', className = '', .
     const icon = label.startsWith('add') || label.startsWith('new ') ? Plus
         : label.startsWith('record') ? 'record'
             : label.startsWith('edit') || label.startsWith('save') ? Pencil
-                : label.startsWith('delete') || label.startsWith('remove') ? Trash2
+                : label.startsWith('delete') || label.startsWith('remove') ? Trash
                     : label.startsWith('review') ? Eye
                         : label.startsWith('approve') ? Check
                             : label.startsWith('reject') ? X
@@ -28,44 +28,44 @@ function Button({ children, tone = 'default', size = 'normal', className = '', .
                                     : label.startsWith('finalize') ? CheckCircle
                                         : label.startsWith('copy') ? Copy
                                             : label.startsWith('print') ? Printer
-                                                : label.startsWith('sign out') ? LogOut
-                                                : label.startsWith('reset') ? RotateCcw
-                                                    : label.startsWith('update') ? RefreshCw
+                                                : label.startsWith('sign out') ? SignOut
+                                                : label.startsWith('reset') ? ArrowCounterClockwise
+                                                    : label.startsWith('update') ? ArrowsClockwise
                                                         : label.startsWith('mark') || label.startsWith('confirm') ? Check
                                                             : null;
     const Icon = icon === 'record' ? Pencil : icon;
-    return <button className={classes('inline-flex items-center justify-center gap-2 rounded border font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50', tones[tone], size === 'small' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 text-sm', className)} {...props}>{Icon && <Icon aria-hidden="true" className={classes('shrink-0', size === 'small' ? 'h-3.5 w-3.5' : 'h-4 w-4')} strokeWidth={1.8} />}{children}</button>;
+    return <button className={classes('inline-flex items-center justify-center gap-2 rounded border font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50', tones[tone], size === 'small' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 text-sm', className)} {...props}>{Icon && <Icon aria-hidden="true" className={classes('shrink-0', size === 'small' ? 'h-3.5 w-3.5' : 'h-4 w-4')} weight="regular" />}{children}</button>;
 }
 function Card({ children, className = '' }) {
     return <section className={classes('min-w-0 overflow-hidden rounded-md border border-line bg-card shadow-card ', className)}>{children}</section>;
 }
 function CardTitle({ children, action }) {
     const titleIcons = {
-        'Account information': UserRound,
-        'Recovery code': KeyRound,
+        'Account information': User,
+        'Recovery code': Key,
         'Change password': Lock,
         'User accounts': Users,
         'Role and access': ShieldCheck,
         'Departments': Briefcase,
         'Positions': Briefcase,
         'Holidays': CalendarCheck,
-        'Salary grades': BarChart3,
-        'Audit log': ScrollText,
+        'Salary grades': ChartBar,
+        'Audit log': Scroll,
         'Backup and restore': Database,
         'Data': Database,
         'Leave requests': CalendarCheck,
         'Leave credits': CalendarCheck,
         'Overtime and CTO': Clock,
-        'Payroll register': WalletCards,
-        'Payslip': WalletCards,
+        'Payroll register': Wallet,
+        'Payslip': Wallet,
         'Education': Briefcase,
         'Eligibility': ShieldCheck,
         'Work experience': Briefcase,
-        'Promotion history': BarChart3,
+        'Promotion history': ChartBar,
         'Employees by department': Users,
         'Leave balances': CalendarCheck,
         'Attendance by department': Clock,
-        'Payroll by department': WalletCards,
+        'Payroll by department': Wallet,
     };
     const Icon = typeof children === 'string' ? titleIcons[children] : null;
     return <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4"><h2 className="inline-flex items-center gap-2 text-sm font-bold">{Icon && <Icon aria-hidden="true" className="h-4 w-4 text-brand" />}{children}</h2>{action}</div>;
@@ -82,7 +82,7 @@ function Table({ headers, children, columns = [] }) {
 }
 function Empty({ children }) { return <div className="px-5 py-10 text-center text-sm text-muted">{children}</div>; }
 function Notice({ children, kind = 'info' }) {
-    const Icon = kind === 'warning' ? TriangleAlert : kind === 'error' ? CircleAlert : Info;
+    const Icon = kind === 'warning' ? Warning : kind === 'error' ? WarningCircle : Info;
     return <div className={classes('notice flex items-start gap-3 rounded border p-3 text-sm', `notice-${kind}`)} role={kind === 'info' ? undefined : 'alert'}><Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /><div>{children}</div></div>;
 }
 function Badge({ children }) {
@@ -97,13 +97,13 @@ function Stat({ label, value, hint, children, className = '' }) {
 function PageTop({ title, subtitle, actions }) {
     const pageIcons = {
         Employees: Users,
-        'Employee profile': UserRound,
+        'Employee profile': User,
         'Leave management': CalendarCheck,
         'Daily time record': Clock,
-        Payroll: WalletCards,
-        Reports: BarChart3,
-        Account: UserRound,
-        Settings: Settings,
+        Payroll: Wallet,
+        Reports: ChartBar,
+        Account: User,
+        Settings: Gear,
     };
     const Icon = pageIcons[title];
     return <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h1 className="inline-flex items-center gap-2 text-2xl font-bold tracking-tight">{Icon && <Icon aria-hidden="true" className="h-6 w-6 text-brand" />}{title}</h1><p className="mt-1 text-sm text-muted">{subtitle}</p></div><div className="flex flex-wrap gap-2">{actions}</div></div>;
@@ -113,14 +113,14 @@ function Tabs({ items, value, onChange }) {
 }
 function Person({ employee }) { return <div className="flex items-center gap-3"><span className="avatar">{ini(employee)}</span><span className="min-w-0"><b className="block truncate">{ename(employee)}</b><small className="text-muted">{employee.no}</small></span></div>; }
 const icons = {
-    dashboard: LayoutDashboard,
+    dashboard: SquaresFour,
     employees: Users,
     leave: CalendarCheck,
     dtr: Clock,
-    payroll: WalletCards,
-    reports: BarChart3,
-    account: UserRound,
-    settings: Settings,
+    payroll: Wallet,
+    reports: ChartBar,
+    account: User,
+    settings: Gear,
 };
 export default function App() {
     const [db, setDb] = useState(() => loadDB() || seed());
@@ -811,7 +811,7 @@ export default function App() {
     };
     const employeeList = () => {
         const list = employees.filter(e => (!query || `${ename(e)}${e.no}`.toLowerCase().includes(query.toLowerCase())) && (!filters.dept || String(e.deptId) === filters.dept) && (!filters.type || String(e.typeId) === filters.type) && (!filters.status || e.status === filters.status));
-        return <><PageTop title="Employees" subtitle={`${employees.length} employees`} actions={<Button tone="primary" onClick={() => open('employee')}><Plus aria-hidden="true" className="h-4 w-4" />Add employee</Button>} />
+        return <><PageTop title="Employees" subtitle={`${employees.length} employees`} actions={<Button tone="primary" onClick={() => open('employee')}><Plus aria-hidden="true" className="h-4 w-4" weight="regular" />Add employee</Button>} />
             <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4"><Input type="search" placeholder="Search name or employee no." aria-label="Search employees" value={query} onChange={(e) => setQuery(e.target.value)} />
                 <Select value={filters.dept} onChange={(e) => setFilters({ ...filters, dept: e.target.value })} options={[['', 'Department: All'], ...db.departments.map(d => [d.id, d.name])]} />
                 <Select value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })} options={[['', 'Type: All'], ...db.types.map(d => [d.id, d.name])]} />
@@ -829,7 +829,7 @@ export default function App() {
                     {cell(<Badge>{onLeave ? 'On Leave' : e.status}</Badge>)}
                     {cell(rowActions(
                         <Button size="small" aria-label={`Edit ${ename(e)}`} title="Edit employee" onClick={(ev) => { ev.stopPropagation(); open('employee', e.id); }}><Pencil aria-hidden="true" className="h-3.5 w-3.5" />Edit</Button>,
-                        <Button size="small" tone="ghost" className="!text-danger" aria-label={`Delete ${ename(e)}`} title="Delete employee" onClick={(ev) => { ev.stopPropagation(); confirm('deleteEmployee', e.id); }}><Trash2 aria-hidden="true" className="h-3.5 w-3.5" />Delete</Button>
+                        <Button size="small" tone="ghost" className="!text-danger" aria-label={`Delete ${ename(e)}`} title="Delete employee" onClick={(ev) => { ev.stopPropagation(); confirm('deleteEmployee', e.id); }}><Trash aria-hidden="true" className="h-3.5 w-3.5" />Delete</Button>
                     ))}
                 </>, e.id, () => showEmployee(e.id));
             })}</Table> : <Empty>No employees match these filters. Clear the search or add a new employee.</Empty>}</Card>
@@ -844,7 +844,7 @@ export default function App() {
         let body;
         if (profileTab === 'info')
             body = <div className="grid gap-5 xl:grid-cols-2">
-                <div className="grid content-start gap-5"><Card><CardTitle><span className="inline-flex items-center gap-2"><UserRound aria-hidden="true" className="h-4 w-4 text-brand" />Personal information</span></CardTitle>{info([['Full name', ename(e)], ['Birthdate', fd(e.birth)], ['Sex', e.sex], ['Civil status', e.civil], ['Contact no.', e.contact], ['Email', e.email], ['Address', e.address]])}</Card>
+                <div className="grid content-start gap-5"><Card><CardTitle><span className="inline-flex items-center gap-2"><User aria-hidden="true" className="h-4 w-4 text-brand" />Personal information</span></CardTitle>{info([['Full name', ename(e)], ['Birthdate', fd(e.birth)], ['Sex', e.sex], ['Civil status', e.civil], ['Contact no.', e.contact], ['Email', e.email], ['Address', e.address]])}</Card>
                     <Card><CardTitle><span className="inline-flex items-center gap-2"><Briefcase aria-hidden="true" className="h-4 w-4 text-brand" />Employment details</span></CardTitle>{info([['Department', get('departments', e.deptId)?.name], ['Position', get('positions', e.posId)?.title], ['Plantilla item no.', get('positions', e.posId)?.item], ['Employment type', get('types', e.typeId)?.name], ['Work schedule', get('schedules', e.schedId)?.name], ['Employment status', e.status], ['RHU Personnel (hazard pay)', e.rhu ? 'Yes' : 'No']])}</Card></div>
                 <div className="grid content-start gap-5"><Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => setProfileTab('docs')}>Manage</Button>}><span className="inline-flex items-center gap-2"><FolderOpen aria-hidden="true" className="h-4 w-4 text-brand" />201 File Documents</span></CardTitle>{db.docs.filter(d => d.empId === e.id).map(d => <div className="flex items-center justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={d.type}>{d.type}<Badge>{d.date ? 'On file' : 'Missing'}</Badge></div>)}</Card>
                     <Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => { setCreditEmployee(e.id); go('leave'); }}>View</Button>}><span className="inline-flex items-center gap-2"><CalendarCheck aria-hidden="true" className="h-4 w-4 text-brand" />Leave credits</span></CardTitle>{credits(e.id).map(x => <div className="flex justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={x.type.id}>{x.type.name}<b>{x.remaining} / {x.credit.total} days</b></div>)}</Card></div>
@@ -1233,12 +1233,12 @@ export default function App() {
                             <h2 className="text-2xl font-bold">Sign in</h2>
                             <p className="mt-1 text-sm text-muted">Use your PamHR account to continue.</p>
                         </div>
-                        <Field label="Username" required><span className="login-input-wrap relative block"><UserRound className="login-input-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" /><Input name="username" autoComplete="username" autoFocus placeholder=" " required className="w-full pl-9" /></span></Field>
-                        <Field label="Password" required><span className="login-input-wrap relative block"><Lock className="login-input-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" /><Input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder=" " required className="w-full pl-9 pr-10" /><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(v => !v)} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{showPassword ? <EyeOff aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}</button></span></Field>
+                        <Field label="Username" required><span className="login-input-wrap relative block"><User className="login-input-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" /><Input name="username" autoComplete="username" autoFocus placeholder=" " required className="w-full pl-9" /></span></Field>
+                        <Field label="Password" required><span className="login-input-wrap relative block"><Lock className="login-input-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" /><Input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder=" " required className="w-full pl-9 pr-10" /><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(v => !v)} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{showPassword ? <EyeSlash aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}</button></span></Field>
                         {secret?.kind === 'recovered' && <Notice kind="info">Password changed. Your new recovery code is <b className="select-all font-mono tracking-wide">{secret.code}</b>. Write it down now; it will not be shown again. Then sign in with your new password.</Notice>}
                         {loginError && <Notice kind="error">{loginError}</Notice>}
                         <button type="button" className="justify-self-center text-sm font-semibold text-brand hover:underline" onClick={() => { setRecovering(true); setLoginError(''); setSecret(null); }}>Forgot password?</button>
-                        <Button type="submit" tone="primary" className="w-full"><LogIn className="h-4 w-4" aria-hidden="true" />Sign in</Button>
+                        <Button type="submit" tone="primary" className="w-full"><SignIn className="h-4 w-4" aria-hidden="true" />Sign in</Button>
                     </form>
                 )}
                 </section>
@@ -1249,12 +1249,12 @@ export default function App() {
         <div className={classes('min-h-screen md:grid', collapsed ? 'md:grid-cols-[76px_minmax(0,1fr)]' : 'md:grid-cols-[250px_minmax(0,1fr)]')}>
             {mobileNav && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setMobileNav(false)} />}
             <aside className={classes('sidebar-ink fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-line bg-side px-3 py-5 transition-transform md:sticky md:top-0 md:h-screen md:w-auto md:translate-x-0', mobileNav ? 'translate-x-0' : '-translate-x-full', collapsed && 'md:px-2')}>
-                <div className={classes('mb-6 flex items-center gap-2 px-2', collapsed && 'md:flex-col md:items-center md:gap-3 md:px-0')}><img src={lguLogo} alt="LGU Pamplona seal" className={classes('h-10 w-10 shrink-0 rounded-full bg-white object-contain p-0.5', collapsed && 'md:hidden')} /><div className={classes('min-w-0 flex-1', collapsed && 'md:hidden')}><b className="block text-xl">PamHR</b><small className="sidebar-muted block text-balance text-xs">LGU Pamplona, Camarines Sur</small></div><button className="sidebar-toggle rounded border p-2 md:hidden" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X className="h-5 w-5" /></button><button className="sidebar-toggle hidden rounded border p-2 md:block" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand' : 'Collapse'} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}</button></div>
+                <div className={classes('mb-6 flex items-center gap-2 px-2', collapsed && 'md:flex-col md:items-center md:gap-3 md:px-0')}><img src={lguLogo} alt="LGU Pamplona seal" className={classes('h-10 w-10 shrink-0 rounded-full bg-white object-contain p-0.5', collapsed && 'md:hidden')} /><div className={classes('min-w-0 flex-1', collapsed && 'md:hidden')}><b className="block text-xl">PamHR</b><small className="sidebar-muted block text-balance text-xs">LGU Pamplona, Camarines Sur</small></div><button className="sidebar-toggle rounded border p-2 md:hidden" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X className="h-5 w-5" /></button><button className="sidebar-toggle hidden rounded border p-2 md:block" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand' : 'Collapse'} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <SidebarSimple className="h-5 w-5" /> : <Sidebar className="h-5 w-5" />}</button></div>
                 <nav aria-label="Main" className="grid gap-1">{NAV.map(([key, label]) => {
                     const Icon = icons[key];
                     return <button key={key} title={collapsed ? label : undefined} aria-label={label} aria-current={page === key ? 'page' : undefined} onClick={() => go(key)} className={classes('sidebar-nav-link flex items-center gap-3 rounded px-3 py-3 text-left text-sm font-medium', page === key && 'sidebar-nav-link-active', collapsed && 'md:justify-center md:px-2')}><Icon className="h-5 w-5 shrink-0" /><span className={collapsed ? 'md:hidden' : ''}>{label}</span></button>;
                 })}</nav>
-                <div className={classes('sidebar-footer mt-auto flex items-center gap-3 border-t px-2 pt-4', collapsed && 'md:flex-col md:gap-2 md:px-0')}><span className="avatar">{activeUser.name.split(' ').map((w) => w[0]).join('')}</span><div className={classes('min-w-0 flex-1', collapsed && 'md:hidden')}><b className="block truncate text-sm">{activeUser.name}</b><small className="sidebar-muted text-xs">{activeUser.role}</small></div><button onClick={() => confirm('logout')} aria-label="Sign out" title={collapsed ? 'Sign out' : undefined} className={classes('sidebar-signout inline-flex items-center gap-1.5 text-xs font-semibold', collapsed && 'md:rounded md:p-2')}><LogOut className={collapsed ? 'h-3.5 w-3.5 md:h-5 md:w-5' : 'h-3.5 w-3.5'} aria-hidden="true" /><span className={collapsed ? 'md:hidden' : ''}>Sign out</span></button></div>
+                <div className={classes('sidebar-footer mt-auto flex items-center gap-3 border-t px-2 pt-4', collapsed && 'md:flex-col md:gap-2 md:px-0')}><span className="avatar">{activeUser.name.split(' ').map((w) => w[0]).join('')}</span><div className={classes('min-w-0 flex-1', collapsed && 'md:hidden')}><b className="block truncate text-sm">{activeUser.name}</b><small className="sidebar-muted text-xs">{activeUser.role}</small></div><button onClick={() => confirm('logout')} aria-label="Sign out" title={collapsed ? 'Sign out' : undefined} className={classes('sidebar-signout inline-flex items-center gap-1.5 text-xs font-semibold', collapsed && 'md:rounded md:p-2')}><SignOut className={collapsed ? 'h-3.5 w-3.5 md:h-5 md:w-5' : 'h-3.5 w-3.5'} aria-hidden="true" /><span className={collapsed ? 'md:hidden' : ''}>Sign out</span></button></div>
             </aside>
             <button onClick={() => setMobileNav(true)} aria-label="Open navigation" className="fixed left-3 top-3 z-20 rounded border border-line bg-card p-2 md:hidden"><span className="block h-0.5 w-5 bg-ink" /><span className="my-1 block h-0.5 w-5 bg-ink" /><span className="block h-0.5 w-5 bg-ink" /></button>
             <main className="min-w-0 px-4 pb-10 pt-16 sm:px-6 md:px-8 md:pt-7">{content}</main>

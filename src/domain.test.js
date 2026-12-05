@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, isDB, migrateDtr, mins, periodById, periodForDate, currentPeriodId, periods, r2, seed, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, isDB, migrateDtr, mins, periodById, periodForDate, currentPeriodId, periods, r2, seed, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan, missingDtrEmployees } from './domain';
 
 const emp = (db, id) => db.employees.find((e) => e.id === id);
 
@@ -371,6 +371,17 @@ describe('DTR changes reflect in payroll', () => {
     const r = db.payroll.find((x) => x.empId === e.id && x.periodId === '2026-11-a');
     expect(r).toMatchObject({ status: 'Processing', daysAbsent: 1, lateMin: 30, processedBy: 'hr.staff', processedOn: '2026-11-16' });
     expect(r.net).toBe(calcPay(db, e, periodById('2026-11-a')).net);
+  });
+
+  describe('payroll DTR completeness', () => {
+    it('lists active employees missing a DTR for a period', () => {
+      const db = seed();
+      db.dtr = [{ id: 1, empId: 1, periodId: '2026-11-a', present: 10, absent: 0, lateMin: 0 }];
+      db.employees.find(employee => employee.id === 8).status = 'Active';
+
+      expect(missingDtrEmployees(db, '2026-11-a').map(employee => employee.id))
+        .toEqual(db.employees.filter(employee => employee.status === 'Active' && employee.id !== 1).map(employee => employee.id));
+    });
   });
 
   it('recalculates the payroll record when the DTR is edited', () => {

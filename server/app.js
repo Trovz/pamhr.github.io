@@ -1,6 +1,6 @@
 import express from 'express';
 import helmet from 'helmet';
-import { calcPay, payrollSyncPlan, periodById, workdays } from '../src/domain.js';
+import { calcPay, missingDtrEmployees, payrollSyncPlan, periodById, workdays } from '../src/domain.js';
 import { checkPasswordRules, hashPassword, login, logout, publicUser, requireAuth, requireRole, verifyPassword } from './auth.js';
 import { allRows, first, getRow, insertRow, listUsers, loadState, logAudit, q, run, transaction, updateRow } from './db.js';
 import { HttpError, httpErrorFromDb } from './errors.js';
@@ -149,6 +149,8 @@ export function createApp(db, config = loadConfig()) {
             throw new HttpError(404, 'Employee not found.');
         if (await isFinalized(period.id))
             throw new HttpError(409, 'This period is finalized.');
+        if (!state.dtr.some((record) => record.empId === emp.id && record.periodId === period.id))
+            throw new HttpError(409, 'Add this employee’s DTR for the selected period before creating payroll.');
         if (state.payroll.some((r) => r.empId === emp.id && r.periodId === period.id))
             throw new HttpError(409, 'A payroll record already exists for this employee and period.');
         const id = await addPayroll(db, state, emp, period, req.user.username);
@@ -159,6 +161,9 @@ export function createApp(db, config = loadConfig()) {
         const state = await loadState(db), period = periodOr404(req.body?.periodId);
         if (await isFinalized(period.id))
             throw new HttpError(409, 'This period is finalized.');
+        const missingDtr = missingDtrEmployees(state, period.id);
+        if (missingDtr.length)
+            throw new HttpError(409, `${missingDtr.length} active employee(s) are missing DTR. Complete all DTR records before processing payroll.`);
         const todo = state.employees.filter((e) => e.status === 'Active' && !state.payroll.some((r) => r.empId === e.id && r.periodId === period.id));
         if (!todo.length)
             throw new HttpError(409, 'Every active employee already has a record for this period.');
@@ -168,8 +173,16 @@ export function createApp(db, config = loadConfig()) {
     }));
     app.post('/api/payroll/finalize', admin, wrap(async (req, res) => {
         const period = periodOr404(req.body?.periodId);
-        if (!(await first(db, 'SELECT 1 FROM payroll WHERE periodId = ?', [period.id])))
+        const state = await loadState(db), rows = state.payroll.filter((r) => r.periodId === period.id);
+        if (!rows.length)
             throw new HttpError(409, 'Process payroll before finalizing.');
+        const missingDtr = missingDtrEmployees(state, period.id);
+        if (missingDtr.length)
+            throw new HttpError(409, `${missingDtr.length} active employee(s) are missing DTR. Complete all DTR records before finalizing payroll.`);
+        const missingPayroll = state.employees.filter((e) => e.status === 'Active'
+            && !rows.some((r) => r.empId === e.id));
+        if (missingPayroll.length || rows.some((r) => !state.dtr.some((d) => d.empId === r.empId && d.periodId === period.id)))
+            throw new HttpError(409, 'Every active employee must have a payroll record linked to DTR before finalization.');
         await transaction(db, async (conn) => {
             await run(conn, "UPDATE payroll SET status = 'Finalized' WHERE periodId = ?", [period.id]);
             await run(conn, "INSERT INTO periodStatus (periodId, status) VALUES (?, 'Finalized') ON DUPLICATE KEY UPDATE status = 'Finalized'", [period.id]);

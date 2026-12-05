@@ -9,7 +9,7 @@ import lguLogo from './assets/lgu_logo.png';
 import DashboardPage from './components/dashboard/Page';
 import Dialog from './components/ui/Dialog';
 import NotificationContainer from './components/notifications/Container';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, newRecoveryCode, newTempPassword, cleanCode, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, cscLateDays, dtrStatus, migrateDtr, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, loadDB, calcLeaveAccrual, isDB, migrateLeaveApprovals, NAV, nid, periodById, periods, currentPeriodId, r2, saveDB, seed, sgName, todayISO, workdays, } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, newRecoveryCode, newTempPassword, cleanCode, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, cscLateDays, dtrStatus, migrateDtr, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, loadDB, calcLeaveAccrual, isDB, migrateLeaveApprovals, NAV, nid, periodById, periods, currentPeriodId, r2, saveDB, seed, sgName, todayISO, workdays, } from './domain';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const recordLabel = (t) => { const w = String(t || '').replace(/([a-z])([A-Z])/g, '$1 $2').split(' '); return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' '); };
@@ -519,6 +519,8 @@ export default function App() {
                 return notify('Payroll record already exists', 'No duplicate was added. Review the existing record for this period.', true);
             if (db.periodStatus[f.periodId] === 'Finalized')
                 return notify('Period is finalized', 'Records cannot be added to a finalized period.', true);
+            if (!db.dtr.some(record => record.empId == f.empId && record.periodId === f.periodId))
+                return notify('DTR required', 'Add this employee’s DTR for the selected period before creating payroll.', true);
             const emp = employee(f.empId), period = periodById(f.periodId), nextPayrollId = nid(db.payroll);
             update(copy => { createPayroll(copy, emp, period, activeUser.username); log(copy, 'Added payroll record', 'Payroll', ename(emp)); });
             setPayPeriod(f.periodId);
@@ -719,6 +721,9 @@ export default function App() {
             const p = periodById(payPeriod);
             if (db.periodStatus[p.id] === 'Finalized')
                 return notify('Period is finalized', 'Open a different period to process.', true);
+            const missingDtr = missingDtrEmployees(db, p.id);
+            if (missingDtr.length)
+                return notify('DTR incomplete', `${missingDtr.length} active employee(s) still need a DTR for ${p.label}. Complete all DTR records before processing payroll.`, true);
             const todo = employees.filter(e => e.status === 'Active' && !db.payroll.some(r => r.empId === e.id && r.periodId === p.id));
             if (!todo.length)
                 return notify('Nothing to process', 'Every active employee already has a record for this period.', true);
@@ -730,6 +735,13 @@ export default function App() {
             if (!onlyAdmin('finalize payroll'))
                 return;
             const p = periodById(payPeriod), rows = db.payroll.filter(r => r.periodId === p.id);
+            const missingDtr = missingDtrEmployees(db, p.id);
+            if (missingDtr.length)
+                return notify('DTR incomplete', `${missingDtr.length} active employee(s) still need a DTR. Complete all DTR records before finalizing payroll.`, true);
+            const missingPayroll = employees.filter(e => e.status === 'Active'
+                && !rows.some(r => r.empId === e.id));
+            if (missingPayroll.length || rows.some(r => !db.dtr.some(d => d.empId === r.empId && d.periodId === p.id)))
+                return notify('Payroll incomplete', 'Every active employee must have a payroll record linked to DTR before finalization.', true);
             if (!rows.length)
                 return notify('No records', 'Process payroll before finalizing.', true);
             update(copy => { copy.payroll.filter(r => r.periodId === p.id).forEach(r => r.status = 'Finalized'); copy.periodStatus[p.id] = 'Finalized'; log(copy, 'Finalized payroll', 'PayrollPeriod', p.label); });
@@ -883,6 +895,10 @@ export default function App() {
     };
     const payrollPage = () => {
         const period = periodById(payPeriod) || periods()[0], records = db.payroll.filter(r => r.periodId === period.id);
+        const missingDtr = missingDtrEmployees(db, period.id);
+        const missingPayroll = employees.filter(e => e.status === 'Active' && !records.some(r => r.empId === e.id));
+        const payrollWithoutDtr = records.filter(r => !db.dtr.some(d => d.empId === r.empId && d.periodId === period.id));
+        const incomplete = missingDtr.length > 0 || missingPayroll.length > 0 || payrollWithoutDtr.length > 0;
         const status = db.periodStatus[period.id] || (records.length ? 'Processing' : 'No records');
         const sum = (k) => records.reduce((s, r) => s + (r[k] ?? 0), 0), selected = records.find(r => r.id === payrollId) || records[0];
         const selectedEmployee = selected && employee(selected.empId);
@@ -902,8 +918,11 @@ export default function App() {
             <div className="print-sign">{['Prepared by (HR)', 'Checked by (Accounting)', 'Approved by'].map(label => <div key={label}><span className="line" />{label}</div>)}</div>
             <p className="print-date">Printed {fd(todayISO())}</p>
         </div>, document.getElementById('print-root'));
-        return <><PageTop title="Payroll" subtitle="Semi-monthly payroll for active employees" actions={<><Button onClick={() => window.print()}>Print</Button><Button onClick={() => doAction('csv')}>Copy as CSV</Button><Button onClick={() => open('payroll')}>Add record</Button><Button tone="primary" onClick={() => doAction('process')}>Process payroll</Button><span className="mx-1 hidden w-px self-stretch bg-line lg:block" aria-hidden="true" /><Button onClick={() => onlyAdmin('finalize payroll') && (records.length ? confirm('finalize') : doAction('finalize'))}>Finalize period</Button></>} />
+        return <><PageTop title="Payroll" subtitle="Semi-monthly payroll for active employees" actions={<><Button onClick={() => window.print()}>Print</Button><Button onClick={() => doAction('csv')}>Copy as CSV</Button><Button onClick={() => open('payroll')}>Add record</Button><Button tone="primary" disabled={missingDtr.length > 0} title={missingDtr.length ? 'Complete DTR for all active employees before processing' : undefined} onClick={() => doAction('process')}>Process payroll</Button><span className="mx-1 hidden w-px self-stretch bg-line lg:block" aria-hidden="true" /><Button disabled={incomplete} title={incomplete ? 'Complete DTR and payroll records for all active employees before finalizing' : undefined} onClick={() => onlyAdmin('finalize payroll') && (records.length ? confirm('finalize') : doAction('finalize'))}>Finalize period</Button></>} />
             <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2"><Select className="control w-full sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setPayPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /><span className="flex items-center gap-2 text-sm text-muted">Status <Badge>{status}</Badge></span></div>
+            {missingDtr.length > 0 && <div className="mb-5"><Notice kind="warning">{missingDtr.length} active employee(s) are missing DTR for this period. Complete all DTR records before processing or finalizing payroll.</Notice></div>}
+            {missingDtr.length === 0 && missingPayroll.length > 0 && <div className="mb-5"><Notice kind="info">{missingPayroll.length} active employee(s) do not have a payroll draft yet. Process payroll to generate the missing drafts for review.</Notice></div>}
+            {payrollWithoutDtr.length > 0 && <div className="mb-5"><Notice kind="error">{payrollWithoutDtr.length} payroll record(s) have no matching DTR and must be corrected before finalization.</Notice></div>}
             <div className="mb-5 grid gap-4 sm:grid-cols-2"><Stat label="Total gross" value={fm0(sum('gross'))} hint={`${records.length} employees`} /><Stat label="Total net pay" value={fm0(sum('net'))} hint="After deductions" /><Stat className="sm:col-span-2" label="Total deductions" value={fm0(sum('absentDed') + sum('lateDed') + sum('otherDed'))} hint="Absences, late, GSIS, PhilHealth, Pag-IBIG, loans"><div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-3 text-sm sm:grid-cols-4 lg:grid-cols-7">{[['Absent', sum('absentDed')], ['Late', sum('lateDed')], ...dedNames.map(n => [n, records.reduce((t, r) => t + dedAmount(r, n), 0)]), ['Loans', records.reduce((t, r) => t + loanAmount(r), 0)]].map(([label, value]) => <div key={label}><div className="text-xs text-muted">{label}</div><b className="tabular-nums">{value ? `−${fm(value)}` : '—'}</b></div>)}<div><div className="text-xs text-muted">Hazard (in gross)</div><b className="tabular-nums">{fm(sum('hazard'))}</b></div></div></Stat></div>
             <div className="grid gap-5 2xl:grid-cols-[minmax(0,1.8fr)_minmax(340px,1fr)]"><Card><CardTitle>Payroll register</CardTitle>{records.length ? <Table columns={['sticky left-0 z-10', ...Array(dedNames.length + 8).fill('text-right')]} headers={['Employee', 'Basic pay', 'Hazard pay', 'Allowances', 'Gross', 'Absent deduction', 'Late deduction', ...dedNames, 'Loans', 'Net pay', 'Status']}>{records.map(r => tableRow(<>{cell(empName(r.empId), 'sticky left-0 z-10 min-w-[180px] whitespace-nowrap bg-card group-hover:bg-row-hover')}{cell(fm(r.basic), numCell)}{cell(r.hazard ? fm(r.hazard) : '—', numCell)}{cell(fm(r.other), numCell)}{cell(fm(r.gross), numCell)}{cell(r.absentDed ? `−${fm(r.absentDed)}` : '0.00', numCell)}{cell(r.lateDed ? `−${fm(r.lateDed)}` : '0.00', numCell)}{dedNames.map(n => <Fragment key={n}>{cell(dedAmount(r, n) ? `−${fm(dedAmount(r, n))}` : '—', numCell)}</Fragment>)}{cell(loanAmount(r) ? `−${fm(loanAmount(r))}` : '—', numCell)}{cell(<b>{fm(r.net)}</b>, numCell)}{cell(<Badge>{r.status}</Badge>)}</>, r.id, () => setPayrollId(r.id)))}</Table> : <Empty>No payroll records for this period yet. Process payroll to compute active employees.</Empty>}</Card>
                 {selected ? <Card><CardTitle action={admins ? <Button size="small" onClick={() => confirm('deletePayroll', selected.id)}>Remove</Button> : undefined}>Payslip · {ename(selectedEmployee)}</CardTitle>

@@ -223,6 +223,11 @@ export function createPayroll(db, e, p, by) {
     return r;
 }
 
+export function missingDtrEmployees(db, periodId) {
+    return db.employees.filter(employee => employee.status === 'Active'
+        && !db.dtr.some(record => record.empId === employee.id && record.periodId === periodId));
+}
+
 // Keeps one employee's payroll in step with their DTR for a pay period.
 // - DTR added: a Processing payroll record is created (active employees only).
 // - DTR edited: the Processing record is recalculated with the new absences and late time.
@@ -263,8 +268,7 @@ export function autoCreatePayrollDrafts(db, asOf = todayISO()) {
         if (period.end >= asOf || db.periodStatus[period.id] === 'Finalized')
             return;
 
-        const recorded = db.dtr.filter((record) => record.periodId === period.id);
-        if (recorded.length !== active.length)
+        if (missingDtrEmployees(db, period.id).length)
             return;
 
         active.forEach((employee) => {

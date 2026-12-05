@@ -1,8 +1,8 @@
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { calcPay, isDB, periodById, seed } from '../src/domain.js';
+import { calcPay, isDB, missingDtrEmployees, periodById, seed, workdays } from '../src/domain.js';
 import { createApp, loadConfig } from './app.js';
-import { closeDb, first, loadState, openDb, rows } from './db.js';
+import { closeDb, first, loadState, openDb, rows, run } from './db.js';
 import { clearData, seedDatabase } from './setup.js';
 
 process.env.BCRYPT_COST = '4';
@@ -235,10 +235,17 @@ suite('validation and rules', () => {
 suite('payroll', () => {
     it('processes new periods with the same numbers as the app calculation', async () => {
         const { agent } = await signIn('hr.staff', 'staff123');
+        const initialState = await loadState(db), period = periodById('2026-10-b');
+        const missingDtr = missingDtrEmployees(initialState, period.id);
+        const blocked = await agent.post('/api/payroll/process').send({ periodId: period.id });
+        expect(blocked.status).toBe(409);
+        expect(blocked.body.error).toMatch(/missing DTR/);
+        for (const employee of missingDtr)
+            await run(db, 'INSERT INTO dtr (empId, periodId, present, absent, lateMin) VALUES (?, ?, ?, 0, 0)', [employee.id, period.id, workdays(initialState, period.start, period.end)]);
         const res = await agent.post('/api/payroll/process').send({ periodId: '2026-10-b' });
         expect(res.status).toBe(201);
         expect(res.body.created).toBe(7);
-        const state = await loadState(db), period = periodById('2026-10-b');
+        const state = await loadState(db);
         res.body.records.forEach((r) => {
             const expected = calcPay(state, state.employees.find((e) => e.id === r.empId), period);
             expect(r.net).toBe(expected.net);
@@ -272,6 +279,26 @@ suite('payroll', () => {
         const { agent } = await signIn();
         expect((await agent.post('/api/payroll/finalize').send({ periodId: '2027-01-a' })).status).toBe(409);
         expect((await agent.post('/api/payroll/process').send({ periodId: 'bogus' })).status).toBe(404);
+    });
+
+    it('requires DTR before adding payroll and before finalizing a partial period', async () => {
+        const { agent } = await signIn();
+        const period = periodById('2026-10-b');
+        expect((await agent.post('/api/payroll').send({ empId: 1, periodId: period.id })).status).toBe(409);
+
+        const state = await loadState(db);
+        const employee = state.employees.find((e) => e.status === 'Active');
+        const created = await agent.post('/api/dtr').send({
+            empId: employee.id,
+            periodId: period.id,
+            present: workdays(state, period.start, period.end),
+            absent: 0,
+            lateMin: 0,
+        });
+        expect(created.status).toBe(201);
+        const finalized = await agent.post('/api/payroll/finalize').send({ periodId: period.id });
+        expect(finalized.status).toBe(409);
+        expect(finalized.body.error).toMatch(/missing DTR/);
     });
 });
 

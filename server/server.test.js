@@ -206,6 +206,24 @@ suite('validation and rules', () => {
         expect((await agent.post('/api/dtr').send({ empId: 8, periodId: '2026-10-a', present: 11, absent: 0, lateMin: 20 })).status).toBe(201);
     });
 
+    it('reflects DTR records in payroll', async () => {
+        const { agent } = await signIn();
+        const payrollOf = () => rows(db, "SELECT * FROM payroll WHERE empId = 1 AND periodId = '2026-11-a'");
+        expect(await payrollOf()).toHaveLength(0);
+        const created = await agent.post('/api/dtr').send({ empId: 1, periodId: '2026-11-a', present: 5, absent: 0, lateMin: 0 });
+        expect(created.status).toBe(201);
+        const [added] = await payrollOf();
+        expect(added).toMatchObject({ status: 'Processing', daysAbsent: 0 });
+        expect((await agent.put(`/api/dtr/${created.body.id}`).send({ present: 3, absent: 2, lateMin: 30 })).status).toBe(200);
+        const [changed] = await payrollOf();
+        expect(changed.id).toBe(added.id);
+        expect(changed.daysAbsent).toBe(2);
+        expect(changed.lateMin).toBe(30);
+        expect(Number(changed.net)).toBeLessThan(Number(added.net));
+        expect((await agent.delete(`/api/dtr/${created.body.id}`)).status).toBe(200);
+        expect(await payrollOf()).toHaveLength(0);
+    });
+
     it('removes an employee together with their records', async () => {
         const { agent } = await signIn();
         expect((await agent.delete('/api/employees/3')).status).toBe(200);

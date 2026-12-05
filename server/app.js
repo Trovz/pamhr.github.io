@@ -1,6 +1,6 @@
 import express from 'express';
 import helmet from 'helmet';
-import { calcPay, periodById, workdays } from '../src/domain.js';
+import { calcPay, payrollSyncPlan, periodById, workdays } from '../src/domain.js';
 import { checkPasswordRules, hashPassword, login, logout, publicUser, requireAuth, requireRole, verifyPassword } from './auth.js';
 import { allRows, first, getRow, insertRow, listUsers, loadState, logAudit, q, run, transaction, updateRow } from './db.js';
 import { HttpError, httpErrorFromDb } from './errors.js';
@@ -206,6 +206,20 @@ export function createApp(db, config = loadConfig()) {
         res.json(await getRow(db, 'leaves', leave.id));
     }));
 
+    // Same rule as the app: a DTR change creates, recalculates or removes that employee's Processing payroll.
+    const syncPayroll = async (empId, periodId, by) => {
+        const plan = payrollSyncPlan(await loadState(db), empId, periodId), today = new Date().toISOString().slice(0, 10);
+        if (plan.action === 'create')
+            await insertRow(db, 'payroll', { ...plan.values, status: 'Processing', processedBy: by, processedOn: today });
+        else if (plan.action === 'update') {
+            const { empId: _e, periodId: _p, ...values } = plan.values;
+            await updateRow(db, 'payroll', plan.id, { ...values, processedBy: by, processedOn: today });
+        }
+        else if (plan.action === 'remove')
+            await run(db, 'DELETE FROM payroll WHERE id = ?', [plan.id]);
+        if (plan.action)
+            await logAudit(db, by, plan.action === 'create' ? 'Added payroll record' : plan.action === 'update' ? 'Recalculated payroll' : 'Removed payroll record', 'Payroll', `employee #${empId} ${periodId} (from DTR)`);
+    };
     const checkRules = async (table, row, current) => {
         const merged = { ...current, ...row };
         if (table === 'dtr') {
@@ -245,6 +259,8 @@ export function createApp(db, config = loadConfig()) {
         await checkRules(t, row, {});
         const id = await insertRow(db, t, row);
         await logAudit(db, req.user.username, 'Created record', t, describe(t, row));
+        if (t === 'dtr')
+            await syncPayroll(row.empId, row.periodId, req.user.username);
         res.status(201).json(await getRow(db, t, id));
     }));
     app.put('/api/:table/:id', tableOf, (req, res, next) => writable(req.params.table, 'update')(req, res, next), wrap(async (req, res) => {
@@ -255,6 +271,12 @@ export function createApp(db, config = loadConfig()) {
         await checkRules(t, row, current);
         await updateRow(db, t, current.id, row);
         await logAudit(db, req.user.username, 'Updated record', t, describe(t, { ...current, ...row }));
+        if (t === 'dtr') {
+            const next = { ...current, ...row };
+            await syncPayroll(next.empId, next.periodId, req.user.username);
+            if (next.empId !== current.empId || next.periodId !== current.periodId)
+                await syncPayroll(current.empId, current.periodId, req.user.username);
+        }
         res.json(await getRow(db, t, current.id));
     }));
     app.delete('/api/:table/:id', tableOf, (req, res, next) => writable(req.params.table, 'delete')(req, res, next), wrap(async (req, res) => {
@@ -267,6 +289,8 @@ export function createApp(db, config = loadConfig()) {
             throw new HttpError(409, 'This employee has finalized payroll. Set the employee to Inactive instead.');
         await run(db, `DELETE FROM ${q(t)} WHERE id = ?`, [current.id]);
         await logAudit(db, req.user.username, 'Deleted record', t, describe(t, current));
+        if (t === 'dtr')
+            await syncPayroll(current.empId, current.periodId, req.user.username);
         res.json({ ok: true });
     }));
 

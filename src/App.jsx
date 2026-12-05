@@ -9,7 +9,7 @@ import lguLogo from './assets/lgu_logo.png';
 import DashboardPage from './components/dashboard/Page';
 import Dialog from './components/ui/Dialog';
 import NotificationContainer from './components/notifications/Container';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, newRecoveryCode, newTempPassword, cleanCode, createPayroll, autoCreatePayrollDrafts, cscLateDays, dtrStatus, migrateDtr, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, loadDB, calcLeaveAccrual, isDB, migrateLeaveApprovals, NAV, nid, periodById, periods, currentPeriodId, r2, saveDB, seed, sgName, todayISO, workdays, } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, newRecoveryCode, newTempPassword, cleanCode, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, cscLateDays, dtrStatus, migrateDtr, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, loadDB, calcLeaveAccrual, isDB, migrateLeaveApprovals, NAV, nid, periodById, periods, currentPeriodId, r2, saveDB, seed, sgName, todayISO, workdays, } from './domain';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const recordLabel = (t) => { const w = String(t || '').replace(/([a-z])([A-Z])/g, '$1 $2').split(' '); return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' '); };
@@ -491,7 +491,7 @@ export default function App() {
                 return notify('Check the days', `Days present plus days absent cannot be more than the ${workingDays} working days in this period.`, true);
             if (!id && db.dtr.some(d => d.empId == f.empId && d.periodId === f.periodId))
                 return notify('Record already exists', 'This employee already has a DTR for that period. Use Edit to change it.', true);
-            update(copy => {
+            const apply = (copy) => {
                 if (id) {
                     Object.assign(copy.dtr.find(d => d.id === id), { present, absent, lateMin });
                     log(copy, 'Updated DTR record', 'DTR', `${empName(+f.empId)} ${period.label}`);
@@ -500,9 +500,17 @@ export default function App() {
                     copy.dtr.push({ id: nid(copy.dtr), empId: +f.empId, periodId: f.periodId, present, absent, lateMin });
                     log(copy, 'Added DTR record', 'DTR', `${empName(+f.empId)} ${period.label}`);
                 }
-            });
+                const change = syncPayrollForDtr(copy, +f.empId, f.periodId, activeUser.username);
+                if (change)
+                    log(copy, change === 'create' ? 'Added payroll record' : 'Recalculated payroll', 'Payroll', `${empName(+f.empId)} ${period.label} (from DTR)`);
+                return change;
+            };
+            const payrollChange = apply(structuredClone(db));
+            update(apply);
             setDtrPeriod(f.periodId);
-            notify(id ? 'DTR record updated' : 'DTR record added', `${empName(+f.empId)} · ${period.label}`);
+            setPayPeriod(f.periodId);
+            const payrollNote = payrollChange === 'create' ? ' Payroll record created.' : payrollChange === 'update' ? ' Payroll recalculated.' : '';
+            notify(id ? 'DTR record updated' : 'DTR record added', `${empName(+f.empId)} · ${period.label}.${payrollNote}`);
             setModal(null);
             return;
         }
@@ -646,9 +654,18 @@ export default function App() {
                 return;
             }
             const label = periodById(d.periodId)?.label ?? '';
-            update(copy => { copy.dtr = copy.dtr.filter(x => x.id !== id); log(copy, 'Removed DTR record', 'DTR', `${empName(d.empId)} ${label}`); });
+            const apply = (copy) => {
+                copy.dtr = copy.dtr.filter(x => x.id !== id);
+                log(copy, 'Removed DTR record', 'DTR', `${empName(d.empId)} ${label}`);
+                const change = syncPayrollForDtr(copy, d.empId, d.periodId, activeUser.username);
+                if (change === 'remove')
+                    log(copy, 'Removed payroll record', 'Payroll', `${empName(d.empId)} ${label} (DTR removed)`);
+                return change;
+            };
+            const payrollChange = apply(structuredClone(db));
+            update(apply);
             setModal(null);
-            notify('DTR record removed', `${empName(d.empId)} · ${label}`);
+            notify('DTR record removed', `${empName(d.empId)} · ${label}.${payrollChange === 'remove' ? ' Their Processing payroll record was removed too.' : ''}`);
             return;
         }
         if (action === 'deletePayroll') {

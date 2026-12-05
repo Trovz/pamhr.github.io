@@ -223,6 +223,38 @@ export function createPayroll(db, e, p, by) {
     return r;
 }
 
+// Keeps one employee's payroll in step with their DTR for a pay period.
+// - DTR added: a Processing payroll record is created (active employees only).
+// - DTR edited: the Processing record is recalculated with the new absences and late time.
+// - DTR removed: the Processing record is removed, so nobody is paid without a DTR.
+// Finalized periods and records are never touched.
+export function payrollSyncPlan(db, empId, periodId) {
+    const period = periodById(periodId), emp = db.employees.find(e => e.id === empId);
+    if (!period || !emp || db.periodStatus[periodId] === 'Finalized')
+        return { action: null };
+    const existing = db.payroll.find(r => r.empId === empId && r.periodId === periodId);
+    if (existing && existing.status === 'Finalized')
+        return { action: null };
+    const hasDtr = db.dtr.some(d => d.empId === empId && d.periodId === periodId);
+    if (!hasDtr)
+        return existing ? { action: 'remove', id: existing.id } : { action: null };
+    if (existing)
+        return { action: 'update', id: existing.id, values: calcPay(db, emp, period) };
+    if (emp.status !== 'Active')
+        return { action: null };
+    return { action: 'create', values: calcPay(db, emp, period) };
+}
+export function syncPayrollForDtr(db, empId, periodId, by, today = todayISO()) {
+    const plan = payrollSyncPlan(db, empId, periodId);
+    if (plan.action === 'create')
+        db.payroll.push({ ...plan.values, id: nid(db.payroll), status: 'Processing', processedBy: by, processedOn: today });
+    else if (plan.action === 'update')
+        Object.assign(db.payroll.find(r => r.id === plan.id), plan.values, { processedBy: by, processedOn: today });
+    else if (plan.action === 'remove')
+        db.payroll = db.payroll.filter(r => r.id !== plan.id);
+    return plan.action;
+}
+
 export function autoCreatePayrollDrafts(db, asOf = todayISO()) {
     let created = 0;
     const active = db.employees.filter((employee) => employee.status === 'Active');

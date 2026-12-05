@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, isDB, migrateDtr, mins, periodById, periodForDate, currentPeriodId, periods, r2, seed, workdays, autoCreatePayrollDrafts } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, isDB, migrateDtr, mins, periodById, periodForDate, currentPeriodId, periods, r2, seed, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan } from './domain';
 
 const emp = (db, id) => db.employees.find((e) => e.id === id);
 
@@ -357,5 +357,56 @@ describe('reports', () => {
   it('returns empty reports for a period with no records', () => {
     expect(reportPayroll(db, '2027-09-b').rows).toEqual([]);
     expect(reportAttendance(db, '2027-09-b').totals.recorded).toBe(0);
+  });
+});
+
+describe('DTR changes reflect in payroll', () => {
+  const setup = () => { const db = seed(); db.payroll = []; db.dtr = []; db.periodStatus = {}; return db; };
+  const active = (db) => db.employees.find((e) => e.status === 'Active');
+
+  it('creates a Processing payroll record when a DTR is added', () => {
+    const db = setup(), e = active(db);
+    db.dtr.push({ id: 1, empId: e.id, periodId: '2026-11-a', present: 10, absent: 1, lateMin: 30 });
+    expect(syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.staff', '2026-11-16')).toBe('create');
+    const r = db.payroll.find((x) => x.empId === e.id && x.periodId === '2026-11-a');
+    expect(r).toMatchObject({ status: 'Processing', daysAbsent: 1, lateMin: 30, processedBy: 'hr.staff', processedOn: '2026-11-16' });
+    expect(r.net).toBe(calcPay(db, e, periodById('2026-11-a')).net);
+  });
+
+  it('recalculates the payroll record when the DTR is edited', () => {
+    const db = setup(), e = active(db);
+    db.dtr.push({ id: 1, empId: e.id, periodId: '2026-11-a', present: 11, absent: 0, lateMin: 0 });
+    syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.staff');
+    const before = db.payroll[0].net, id = db.payroll[0].id;
+    Object.assign(db.dtr[0], { present: 9, absent: 2, lateMin: 45 });
+    expect(syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.admin')).toBe('update');
+    expect(db.payroll).toHaveLength(1);
+    expect(db.payroll[0]).toMatchObject({ id, daysAbsent: 2, lateMin: 45, processedBy: 'hr.admin' });
+    expect(db.payroll[0].net).toBeLessThan(before);
+  });
+
+  it('removes the Processing record when the DTR is removed', () => {
+    const db = setup(), e = active(db);
+    db.dtr.push({ id: 1, empId: e.id, periodId: '2026-11-a', present: 11, absent: 0, lateMin: 0 });
+    syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.staff');
+    db.dtr = [];
+    expect(syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.staff')).toBe('remove');
+    expect(db.payroll).toHaveLength(0);
+  });
+
+  it('never touches a finalized period', () => {
+    const db = setup(), e = active(db);
+    db.dtr.push({ id: 1, empId: e.id, periodId: '2026-11-a', present: 11, absent: 0, lateMin: 0 });
+    db.periodStatus['2026-11-a'] = 'Finalized';
+    expect(payrollSyncPlan(db, e.id, '2026-11-a').action).toBeNull();
+    expect(syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.staff')).toBeNull();
+    expect(db.payroll).toHaveLength(0);
+  });
+
+  it('does not create payroll for an inactive employee', () => {
+    const db = setup(), e = active(db);
+    e.status = 'Inactive';
+    db.dtr.push({ id: 1, empId: e.id, periodId: '2026-11-a', present: 11, absent: 0, lateMin: 0 });
+    expect(syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.staff')).toBeNull();
   });
 });

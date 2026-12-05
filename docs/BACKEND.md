@@ -49,7 +49,7 @@ Sample accounts (development only): `hr.admin` / `admin123` and `hr.staff` / `st
 | `server/auth.js` | Sign-in, sessions, lockout, password hashing |
 | `server/app.js` | All routes |
 | `server/index.js` | Starts the server |
-| `server/server.test.js` | 26 server tests (need a MySQL test database, see below) |
+| `server/server.test.js` | 28 server tests (need a MySQL test database, see below) |
 | `src/data/api.js` | Browser client for the API (ready, not used by the screens yet) |
 
 The server reuses `src/domain.js` for the payroll calculation, the CSC late table, the pay periods and working days, so the website and the server cannot disagree.
@@ -74,6 +74,8 @@ audit          who did what and when
 ```
 
 Money and day counts are stored as exact decimals (`DECIMAL`), dates and times as text like `2026-10-31` and `08:00`, so the API returns the same values the app already uses. Text columns have length limits and the API rejects anything longer.
+
+DTR and payroll stay in step: adding a DTR record creates that employee's Processing payroll record for the period, editing it recalculates the record, and removing it removes the record. Finalized periods are never changed.
 
 Rules in the database itself: one DTR and one payroll record per employee per period, no negative days or amounts, allowed values for status and role, and deleting an employee removes their records.
 
@@ -133,7 +135,7 @@ The server was tested here against MariaDB 10.11, which speaks the same protocol
 
 ## Running the tests
 
-The 26 server tests need a MySQL or MariaDB server with an empty database for tests. They delete everything in it, so the name must end with `_test` or they refuse to run.
+The 28 server tests need a MySQL or MariaDB server with an empty database for tests. They delete everything in it, so the name must end with `_test` or they refuse to run.
 
 ```
 CREATE DATABASE pamhr_test CHARACTER SET utf8mb4;
@@ -141,7 +143,7 @@ CREATE USER 'pamhr'@'%' IDENTIFIED BY 'pamhr-local';
 GRANT ALL ON pamhr_test.* TO 'pamhr'@'%';
 ```
 
-The tests use `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD` and `TEST_DB_NAME` (defaults: `127.0.0.1`, `3306`, `pamhr`, `pamhr-local`, `pamhr_test`). If no test database can be reached, the server tests are skipped with a warning and the 31 calculation tests still run.
+The tests use `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD` and `TEST_DB_NAME` (defaults: `127.0.0.1`, `3306`, `pamhr`, `pamhr-local`, `pamhr_test`). If no test database can be reached, the server tests are skipped with a warning and the 53 calculation tests still run.
 
 ## Hosting
 

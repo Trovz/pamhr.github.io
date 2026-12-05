@@ -9,17 +9,14 @@ process.env.BCRYPT_COST = '4';
 
 const testEnv = process.env.TEST_DATABASE_URL
     ? { DATABASE_URL: process.env.TEST_DATABASE_URL, DB_SSL: process.env.TEST_DB_SSL }
-    : {
-    DB_HOST: process.env.TEST_DB_HOST || '127.0.0.1',
-    DB_PORT: process.env.TEST_DB_PORT || '3306',
-    DB_USER: process.env.TEST_DB_USER || 'pamhr',
-    DB_PASSWORD: process.env.TEST_DB_PASSWORD ?? 'pamhr-local',
-    DB_NAME: process.env.TEST_DB_NAME || 'pamhr_test',
-};
-const testDbName = testEnv.DATABASE_URL ? decodeURIComponent(new URL(testEnv.DATABASE_URL).pathname.slice(1)) : testEnv.DB_NAME;
+    : null;
+const testDbName = testEnv ? decodeURIComponent(new URL(testEnv.DATABASE_URL).pathname.slice(1)) : '';
 
 let db, app, skipReason = '';
-if (!testDbName.endsWith('_test')) {
+if (!testEnv) {
+    skipReason = 'Set TEST_DATABASE_URL to a dedicated PostgreSQL test database';
+}
+else if (!testDbName.endsWith('_test')) {
     skipReason = 'The test database name must end with _test so the tests never touch real data';
 }
 else {
@@ -136,9 +133,7 @@ suite('data parity with the app', () => {
     });
 
     it('keeps every column the API accepts in the database', async () => {
-        const columns = async (t) => (await rows(db, db.dialect === 'postgres'
-            ? 'SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?'
-            : 'SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [t])).map((c) => c.name);
+        const columns = async (t) => (await rows(db, 'SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?', [t])).map((c) => c.name);
         expect(await columns('dtr')).toEqual(expect.arrayContaining(['empId', 'periodId', 'present', 'absent', 'lateMin']));
         expect(await columns('payroll')).toEqual(expect.arrayContaining(['lateDed', 'lateDays', 'items']));
     });

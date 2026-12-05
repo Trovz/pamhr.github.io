@@ -1,6 +1,6 @@
 # PamHR Backend
 
-Node.js and Express with PostgreSQL (including Supabase Postgres) or legacy MySQL support. The server keeps data in the database and checks who is signed in and what they are allowed to do. The React app does not use it yet; it still saves to the browser (see "Not connected yet").
+Node.js and Express with PostgreSQL (including Supabase Postgres). The server keeps data in the database and checks who is signed in and what they are allowed to do. The React app does not use it yet; it still saves to the browser (see "Not connected yet").
 
 ## Run it
 
@@ -23,12 +23,8 @@ Sample accounts (development only): `hr.admin` / `admin123` and `hr.staff` / `st
 | Name | Default | Meaning |
 |---|---|---|
 | `PORT` | 3001 | Port the API listens on |
-| `DATABASE_URL` | | PostgreSQL/Supabase URI, for example the URI from Supabase Project Settings > Database. A `mysql://` URL is still supported for existing deployments |
-| `DB_SSL` | | `1` to require certificate-verified TLS for PostgreSQL, or TLS for MySQL |
-| `DB_HOST`, `DB_PORT` | `127.0.0.1`, `3306` | Legacy MySQL connection settings |
-| `DB_USER`, `DB_PASSWORD`, `DB_NAME` | `root`, empty, `pamhr` | Legacy MySQL account settings |
-| `DB_SOCKET` | | Legacy MySQL Unix socket path |
-| `DB_SSL_CA` | | Legacy MySQL CA certificate path |
+| `DATABASE_URL` | required | PostgreSQL/Supabase connection URI |
+| `DB_SSL` | | `1` to require certificate-verified TLS |
 | `DB_POOL` | 10 | Most connections the server opens at once |
 | `ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:4173` | Websites allowed to call the API, comma separated |
 | `NODE_ENV` | | `production` turns on secure cookies and requires real passwords at setup |
@@ -42,7 +38,6 @@ Sample accounts (development only): `hr.admin` / `admin123` and `hr.staff` / `st
 | File | Job |
 |---|---|
 | `server/schema.postgres.sql` | PostgreSQL tables, keys and rules for Supabase |
-| `server/schema.sql` | Legacy MySQL tables, keys and rules |
 | `server/tables.js` | Which columns each table accepts, and who may create, change or delete |
 | `server/db.js` | Connection pool, settings from the environment, and query helpers |
 | `server/env.js` | Loads the `.env` file |
@@ -133,20 +128,16 @@ The server-side authentication remains Express-managed; Supabase is only the Pos
 
 ## Running the tests
 
-The server tests require a dedicated empty MySQL/PostgreSQL test database. They delete everything in it, so its database name must end with `_test` or they refuse to run. Never point them at a production Supabase database.
-
-```
-For local PostgreSQL, create `pamhr_test`, then set `TEST_DATABASE_URL` to its PostgreSQL URI. For legacy MySQL, use `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD` and `TEST_DB_NAME`.
-```
+The server tests require a dedicated empty PostgreSQL test database. They delete everything in it, so its database name must end with `_test` or they refuse to run. Never point them at a production Supabase database. Set `TEST_DATABASE_URL` to the PostgreSQL URI for a dedicated `pamhr_test` database.
 
 If no test database can be reached, the server tests are skipped with a warning and the domain tests still run.
 
 ## Hosting
 
-GitHub Pages can only host the website. The API needs a computer that stays on: a Node host (such as Google Cloud Run, Render or Railway), or a PC at the office, next to the Cloud SQL database. When the website and the API are on different addresses, set `NODE_ENV=production` (secure cookies), put the website address in `ALLOWED_ORIGINS`, serve the API over HTTPS, and set `VITE_API_URL` when building the website.
+GitHub Pages can only host the website. The API needs a computer that stays on: a Node host (such as Google Cloud Run, Render or Railway), or a PC at the office. When the website and the API are on different addresses, set `NODE_ENV=production` (secure cookies), put the website address in `ALLOWED_ORIGINS`, serve the API over HTTPS, and set `VITE_API_URL` when building the website.
 
 ## Not connected yet
 
 - The screens still read and write the browser's `localStorage`. The live GitHub Pages site keeps working exactly as before.
 - Next step: replace the save and load code in `src/App.jsx` with calls to `src/data/api.js`, add a real sign-in call, and load `GET /state` after signing in. This is a separate change and should be tested screen by screen.
-- Not built: restoring a backup file, password reset by email, and a limit on requests per minute (only sign-in is limited). Employee fields that exist in the screens but not in `schema.sql` would be dropped, so compare the forms with `tables.js` when connecting.
+- Not built: restoring a backup file, password reset by email, and a limit on requests per minute (only sign-in is limited). Employee fields that exist in the screens but not in `schema.postgres.sql` would be dropped, so compare the forms with `tables.js` when connecting.

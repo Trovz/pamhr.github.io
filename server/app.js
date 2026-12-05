@@ -110,8 +110,8 @@ export function createApp(db, config = loadConfig()) {
         checkPasswordRules(password);
         if (await first(db, 'SELECT 1 FROM users WHERE username = ?', [username.trim()]))
             throw new HttpError(409, 'That username is taken.');
-        const inserted = await run(db, `INSERT INTO users (username, passwordHash, role, name, email) VALUES (?, ?, ?, ?, ?)${db.dialect === 'postgres' ? ' RETURNING id' : ''}`, [username.trim(), await hashPassword(password), role, name.trim(), email ?? null]);
-        const id = db.dialect === 'postgres' ? inserted.rows[0].id : inserted.insertId;
+        const inserted = await run(db, 'INSERT INTO users (username, passwordHash, role, name, email) VALUES (?, ?, ?, ?, ?) RETURNING id', [username.trim(), await hashPassword(password), role, name.trim(), email ?? null]);
+        const id = inserted.rows[0].id;
         await logAudit(db, req.user.username, 'Created user', 'UserAccount', username.trim());
         res.status(201).json(publicUser(await first(db, 'SELECT * FROM users WHERE id = ?', [id])));
     }));
@@ -186,7 +186,7 @@ export function createApp(db, config = loadConfig()) {
             throw new HttpError(409, 'Every active employee must have a payroll record linked to DTR before finalization.');
         await transaction(db, async (conn) => {
             await run(conn, "UPDATE payroll SET status = 'Finalized' WHERE periodId = ?", [period.id]);
-            await run(conn, "INSERT INTO periodStatus (periodId, status) VALUES (?, 'Finalized') ON DUPLICATE KEY UPDATE status = 'Finalized'", [period.id]);
+            await run(conn, "INSERT INTO periodStatus (periodId, status) VALUES (?, 'Finalized') ON CONFLICT (\"periodId\") DO UPDATE SET status = 'Finalized'", [period.id]);
         });
         await logAudit(db, req.user.username, 'Finalized payroll', 'PayrollPeriod', period.label);
         res.json({ ok: true });

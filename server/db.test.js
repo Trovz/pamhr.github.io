@@ -1,12 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
-import { rows } from './db.js';
+import { dbSettings, rows } from './db.js';
 
 describe('PostgreSQL query compatibility', () => {
-    it('converts MySQL-style identifiers and placeholders', async () => {
-        const query = vi.fn(async () => ({ rows: [{ periodId: '2026-10-a' }] }));
-        const db = { dialect: 'postgres', query };
+    it('requires a PostgreSQL connection URI', () => {
+        expect(() => dbSettings({})).toThrow('DATABASE_URL must be set');
+        expect(() => dbSettings({ DATABASE_URL: 'mysql://localhost/pamhr' })).toThrow('postgres:// or postgresql://');
+    });
 
-        await rows(db, 'SELECT `periodId` FROM `periodStatus` WHERE `periodId` = ?', ['2026-10-a']);
+    it('quotes camel-case identifiers and converts placeholders', async () => {
+        const query = vi.fn(async () => ({ rows: [{ periodId: '2026-10-a' }] }));
+        const db = { query };
+
+        await rows(db, 'SELECT periodId FROM periodStatus WHERE periodId = ?', ['2026-10-a']);
 
         expect(query).toHaveBeenCalledWith(
             'SELECT "periodId" FROM "periodStatus" WHERE "periodId" = $1',
@@ -14,15 +19,15 @@ describe('PostgreSQL query compatibility', () => {
         );
     });
 
-    it('translates the payroll finalization upsert', async () => {
+    it('keeps PostgreSQL upserts and converts their placeholders', async () => {
         const query = vi.fn(async () => ({ rows: [] }));
-        const db = { dialect: 'postgres', query };
+        const db = { query };
 
-        await rows(db, "INSERT INTO periodStatus (periodId, status) VALUES (?, 'Finalized') ON DUPLICATE KEY UPDATE status = 'Finalized'", ['2026-10-a']);
+        await rows(db, 'INSERT INTO periodStatus (periodId, status) VALUES (?, ?) ON CONFLICT ("periodId") DO UPDATE SET status = EXCLUDED.status', ['2026-10-a', 'Finalized']);
 
         expect(query).toHaveBeenCalledWith(
-            'INSERT INTO "periodStatus" ("periodId", status) VALUES ($1, \'Finalized\') ON CONFLICT ("periodId") DO UPDATE SET status = \'Finalized\'',
-            ['2026-10-a'],
+            'INSERT INTO "periodStatus" ("periodId", status) VALUES ($1, $2) ON CONFLICT ("periodId") DO UPDATE SET status = EXCLUDED.status',
+            ['2026-10-a', 'Finalized'],
         );
     });
 });

@@ -62,3 +62,13 @@ export async function saveAppChanges(changes) {
     if (error)
         throw error;
 }
+
+export async function updateAppUserRole(profileId, role) {
+    const { data, error } = await supabase.rpc('update_app_user_role', {
+        p_profile_id: profileId,
+        p_role: role,
+    });
+    if (error)
+        throw error;
+    return data;
+}

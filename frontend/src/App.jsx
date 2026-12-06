@@ -25,7 +25,7 @@ import {
 import { Tabs as ShadTabs, TabsList, TabsTrigger } from './components/ui/tabs';
 import { Textarea } from './components/ui/textarea';
 import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, cscLateDays, dtrStatus, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, calcLeaveAccrual, NAV, nid, periodById, periods, currentPeriodId, r2, sgName, todayISO, workdays, } from './domain';
-import { diffAppState, loadAppState, saveAppChanges, supabase } from './data/supabase';
+import { diffAppState, loadAppState, saveAppChanges, updateAppUserRole, supabase } from './data/supabase';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const recordLabel = (t) => { const w = String(t || '').replace(/([a-z])([A-Z])/g, '$1 $2').split(' '); return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' '); };
@@ -208,6 +208,8 @@ export default function App() {
     const [loginError, setLoginError] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [passwordVisibility, setPasswordVisibility] = useState({});
+    const [roleDrafts, setRoleDrafts] = useState({});
+    const [roleSavingId, setRoleSavingId] = useState(null);
     const [recovering, setRecovering] = useState(false);
     const [secret, setSecret] = useState(null);
     const [toasts, setToasts] = useState([]);
@@ -401,6 +403,47 @@ export default function App() {
     const onlyAdmin = (what) => {
         if (admins)
             return true; notify('Administrator only', `Only an Administrator can ${what}.`, true); return false;
+    };
+    const changeAccountRole = async (account, nextRole) => {
+        if (!onlyAdmin('change account roles'))
+            return;
+        if (!['Administrator', 'HR Staff'].includes(nextRole))
+            return notify('Role not changed', 'Choose a valid user role.', true);
+        if (nextRole === account.role)
+            return;
+
+        setRoleSavingId(account.id);
+        try {
+            await saveQueueRef.current;
+            const result = await updateAppUserRole(account.id, nextRole);
+            if (!result?.profile || Number(result.profile.id) !== account.id)
+                throw new Error('The role update returned an invalid profile.');
+
+            const latest = structuredClone(committedDbRef.current || db);
+            const target = latest.users.find(profile => profile.id === account.id);
+            if (!target)
+                throw new Error('The updated user profile could not be found in the loaded data.');
+            target.role = result.profile.role;
+            if (result.audit) {
+                latest.audit = [result.audit, ...latest.audit.filter(entry => entry.id !== result.audit.id)]
+                    .sort((a, b) => b.id - a.id)
+                    .slice(0, 200);
+            }
+            committedDbRef.current = structuredClone(latest);
+            setDb(latest);
+            setRoleDrafts(old => {
+                const next = { ...old };
+                delete next[account.id];
+                return next;
+            });
+            notify('User role updated', `${account.username} is now ${result.profile.role}.`);
+        }
+        catch (error) {
+            notify('Role not changed', getErrorMessage(error, 'Could not update the user role.'), true);
+        }
+        finally {
+            setRoleSavingId(null);
+        }
     };
     const go = (next, tab) => {
         setPage(next);
@@ -1132,7 +1175,40 @@ export default function App() {
                 </form>
             </Card>
         </div>
-        {admins && <Card className="mt-5"><CardTitle>User accounts</CardTitle><div className="p-5"><Notice>Invite users and change roles in Supabase Dashboard. Account administration is intentionally unavailable to browser clients.</Notice></div>{db.users.map(account => <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={account.id}><span><b>{account.username}</b> <small className="text-muted">{account.email}</small></span><Badge>{account.role}</Badge></div>)}</Card>}
+        {admins && <Card className="mt-5"><CardTitle>User accounts</CardTitle><div className="p-5"><Notice>Invite users in Supabase Dashboard. Change roles here; each change is added to the Audit Log.</Notice></div>{db.users.map(account => {
+            const selectedRole = roleDrafts[account.id] ?? account.role;
+            return <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={account.id}>
+                <span><b>{account.username}</b> <small className="text-muted">{account.email}</small> <Badge>{account.role === 'Administrator' ? 'HR Admin' : account.role}</Badge></span>
+                <div className="flex flex-wrap items-center gap-2">
+                    <ShadSelect
+                        value={selectedRole}
+                        onValueChange={role => setRoleDrafts(old => {
+                            const next = { ...old };
+                            if (role === account.role)
+                                delete next[account.id];
+                            else
+                                next[account.id] = role;
+                            return next;
+                        })}
+                        disabled={roleSavingId !== null}
+                    >
+                        <SelectTrigger className="min-w-[140px]" aria-label={`Role for ${account.username}`}><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="Administrator">HR Admin</SelectItem>
+                            <SelectItem value="HR Staff">HR Staff</SelectItem>
+                        </SelectContent>
+                    </ShadSelect>
+                    <Button
+                        size="small"
+                        tone="primary"
+                        disabled={roleSavingId !== null || selectedRole === account.role}
+                        onClick={() => void changeAccountRole(account, selectedRole)}
+                    >
+                        {roleSavingId === account.id ? 'Saving role...' : 'Save role'}
+                    </Button>
+                </div>
+            </div>;
+        })}</Card>}
         <Card className="mt-5"><CardTitle>Role and access</CardTitle><Table headers={['Module', 'Administrator', 'HR Staff']}><>{[['Employees & 201 files', 'Manage', 'Add and edit; cannot delete'], ['Leave management', 'Approve', 'Approve'], ['Daily time record', 'Manage', 'Manage'], ['Payroll', 'Process, finalize, remove', 'Process only'], ['Reference data and audit log', 'Manage', 'View']].map((row, i) => tableRow(<>{cell(row[0])}{cell(<Badge>{row[1]}</Badge>)}{cell(<Badge>{row[2]}</Badge>)}</>, i))}</></Table></Card>
     </>;
     const accountPage = () => {

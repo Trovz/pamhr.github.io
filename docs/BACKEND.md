@@ -34,6 +34,8 @@ If the REST API reports `PGRST205` for `app_user_profiles`, the profile table is
 
 Invite users from Supabase Dashboard > Authentication > Users. The frontend authenticates with email and password; legacy Express passwords are not used. For this repository's GitHub Pages deployment, set the Supabase Auth Site URL to `https://trovz.github.io/pamhr.github.io/` and add `https://trovz.github.io/pamhr.github.io/**` and `http://localhost:5173/**` to the redirect allow-list. Disable public sign-ups if only invited staff should access the app.
 
+After the initial RLS setup, run `backend/supabase/role-management.sql` in the Supabase SQL Editor. Administrators can then change roles from **Account > User accounts**. The server verifies the acting Administrator, prevents demoting the last Administrator, and records the actor and old/new roles in the Audit Log. Use this in-app control for attributable role changes; SQL Editor updates do not identify a PamHR user as the actor. Do not rerun the initial `rls.sql` bootstrap just to install this update, because it also syncs existing profiles from the legacy `users` table.
+
 ## Run and deploy
 
 ```sh

@@ -30,6 +30,13 @@ const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const recordLabel = (t) => { const w = String(t || '').replace(/([a-z])([A-Z])/g, '$1 $2').split(' '); return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' '); };
 const stampFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+function getErrorMessage(error, fallback) {
+    if (error instanceof Error && error.message)
+        return error.message;
+    if (error && typeof error === 'object' && typeof error.message === 'string' && error.message)
+        return error.message;
+    return fallback;
+}
 function Button({ children, tone = 'default', size = 'normal', className = '', ...props }) {
     const variants = { default: 'outline', primary: 'default', danger: 'destructive', ghost: 'ghost' };
     const label = typeof children === 'string' ? children.trim().toLowerCase() : '';
@@ -304,7 +311,7 @@ export default function App() {
             await saveAppChanges(changes);
             committedDbRef.current = snapshot;
         }).catch(async error => {
-            notify('Changes not saved', error instanceof Error ? error.message : 'Supabase rejected the change.', true);
+            notify('Changes not saved', getErrorMessage(error, 'Supabase rejected the change.'), true);
             try {
                 const latest = await loadAppState();
                 committedDbRef.current = structuredClone(latest);
@@ -312,7 +319,7 @@ export default function App() {
                     setDb(latest);
             }
             catch (reloadError) {
-                setAppError(reloadError instanceof Error ? reloadError.message : 'Could not reload PamHR data after a failed save.');
+                setAppError(getErrorMessage(reloadError, 'Could not reload PamHR data after a failed save.'));
             }
         });
     }, [db, activeUser?.id]);

@@ -69,6 +69,21 @@ CREATE TRIGGER pamhr_link_auth_user
 AFTER INSERT ON auth.users
 FOR EACH ROW EXECUTE FUNCTION public.link_hr_auth_user();
 
+INSERT INTO public.app_user_profiles (auth_user_id, username, role, name, email)
+SELECT
+  au.id,
+  left(split_part(COALESCE(au.email, au.id::TEXT), '@', 1), 100) || '-' || left(au.id::TEXT, 8),
+  'HR Staff',
+  COALESCE(au.raw_user_meta_data ->> 'name', split_part(COALESCE(au.email, au.id::TEXT), '@', 1)),
+  au.email
+FROM auth.users au
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM public.app_user_profiles profile
+  WHERE profile.auth_user_id = au.id
+)
+ON CONFLICT (auth_user_id) DO NOTHING;
+
 CREATE OR REPLACE FUNCTION public.current_hr_role()
 RETURNS TEXT
 LANGUAGE SQL

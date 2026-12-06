@@ -24,7 +24,7 @@ Percent-encode reserved characters in the database password. Keep this URI serve
 
 ## Initialize a test database
 
-Use a disposable Supabase project first. In the Supabase Dashboard, open **SQL Editor** and run the complete contents of `server/schema.postgres.sql` as a query. This creates the base tables without loading sample HR records. Then run the complete contents of `supabase/rls.sql` as a separate query. The second script creates the Auth profile table, role-based RLS, and the transactional `apply_app_changes` function used by the browser.
+Use a disposable Supabase project first. In the Supabase Dashboard, open **SQL Editor** and run the complete contents of `server/schema.postgres.sql` as a query. This creates the base tables without loading sample HR records. Then run the complete contents of `supabase/rls.sql` as a separate query. The second script creates the Auth profile table, role-based RLS, and the transactional `apply_app_changes` function used by the browser. It also creates profiles for existing Auth users that do not already have one.
 
 Review the scripts and confirm they complete without SQL errors before testing the app. `supabase/rls.sql` has not been live-tested; do not use it with real employee data until it has been validated on a non-production project.
 

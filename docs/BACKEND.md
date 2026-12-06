@@ -32,7 +32,7 @@ Alternatively, the `server/` directory contains a local database setup utility. 
 
 If the REST API reports `PGRST205` for `app_user_profiles`, the profile table is missing from the exposed `public` schema; make sure both SQL scripts completed in order.
 
-Invite users from Supabase Dashboard > Authentication > Users. The frontend authenticates with email and password; legacy Express passwords are not used. For this repository's default GitHub Pages deployment, set the Supabase Auth Site URL to `https://trovz.github.io/LGUPamlona-Web/` and add `https://trovz.github.io/LGUPamlona-Web/**` and `http://localhost:5173/**` to the redirect allow-list. Disable public sign-ups if only invited staff should access the app.
+Invite users from Supabase Dashboard > Authentication > Users. The frontend authenticates with email and password; legacy Express passwords are not used. For this repository's GitHub Pages deployment, set the Supabase Auth Site URL to `https://trovz.github.io/pamhr.github.io/` and add `https://trovz.github.io/pamhr.github.io/**` and `http://localhost:5173/**` to the redirect allow-list. Disable public sign-ups if only invited staff should access the app.
 
 ## Run and deploy
 

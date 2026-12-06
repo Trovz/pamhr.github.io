@@ -24,16 +24,13 @@ Percent-encode reserved characters in the database password. Keep this URI serve
 
 ## Initialize a test database
 
-The `server/` directory contains database initialization utilities, not a web server. On a disposable Supabase project, set the database connection variables above and run:
+Use a disposable Supabase project first. In the Supabase Dashboard, open **SQL Editor** and run the complete contents of `server/schema.postgres.sql` as a query. This creates the base tables without loading sample HR records. Then run the complete contents of `supabase/rls.sql` as a separate query. The second script creates the Auth profile table, role-based RLS, and the transactional `apply_app_changes` function used by the browser.
 
-```sh
-npm install
-npm run db:setup
-```
+Review the scripts and confirm they complete without SQL errors before testing the app. `supabase/rls.sql` has not been live-tested; do not use it with real employee data until it has been validated on a non-production project.
 
-This creates the tables from `server/schema.postgres.sql` and loads development sample data. Do not run it against a database containing real HR data. `npm run db:reset` is destructive and truncates the database.
+Alternatively, the `server/` directory contains a local database setup utility. `npm run db:setup` creates the base tables and loads development sample data. It requires a working server-side `DATABASE_URL`; if the direct database host cannot be resolved from your network, copy the **Session pooler** connection URI from the Supabase Dashboard's **Connect** panel into `DATABASE_URL`. Do not run the setup utility against a database containing real HR data. `npm run db:reset` is destructive and truncates the database.
 
-After the base schema exists, review and apply `supabase/rls.sql` in the Supabase SQL Editor. It creates Supabase Auth profiles, role-based RLS, and the transactional `apply_app_changes` function used by the browser. This script has not been live-tested; validate it on a non-production project before using real employee data.
+If the REST API reports `PGRST205` for `app_user_profiles`, the profile table is missing from the exposed `public` schema; make sure both SQL scripts completed in order.
 
 Invite users from Supabase Dashboard > Authentication > Users. The frontend authenticates with email and password; legacy Express passwords are not used. Configure the Supabase Auth Site URL and redirect allow-list for local development and the deployed website. Disable public sign-ups if only invited staff should access the app.
 

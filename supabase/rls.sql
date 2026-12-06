@@ -729,7 +729,7 @@ BEGIN
                FROM jsonb_array_elements_text(COALESCE(p_changes->'deletes'->'dtr', '[]'::JSONB)) AS deleted_dtr(id)
                WHERE deleted_dtr.id::INTEGER = d.id
              )
-         )
+         ))
        AND NOT (
          table_name = 'overtime'
          AND EXISTS (

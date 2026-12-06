@@ -142,6 +142,25 @@ function Tabs({ items, value, onChange }) {
     return <ShadTabs value={value} onValueChange={onChange}><TabsList className="mb-5 flex w-full gap-1 overflow-x-auto border-b border-line">{items.map(([id, label]) => <TabsTrigger key={id} value={id} className="whitespace-nowrap">{label}</TabsTrigger>)}</TabsList></ShadTabs>;
 }
 function Person({ employee }) { return <div className="flex items-center gap-3"><span className="avatar">{ini(employee)}</span><span className="min-w-0"><b className="block truncate">{ename(employee)}</b><small className="text-muted">{employee.no}</small></span></div>; }
+function PasswordField({ label, name, autoComplete, minLength, visible, onToggle }) {
+    const accessibleLabel = label.replace(/\s*\([^)]*\)/, '').toLowerCase();
+    return <Field label={label} name={name} required>
+        <span className="relative block">
+            <Input name={name} type={visible ? 'text' : 'password'} autoComplete={autoComplete} minLength={minLength} required className="pr-10" />
+            <ShadButton
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`${visible ? 'Hide' : 'Show'} ${accessibleLabel}`}
+                aria-pressed={visible}
+                onClick={onToggle}
+                className="absolute right-1.5 top-1/2 h-8 w-8 -translate-y-1/2 p-1.5 text-muted hover:text-ink"
+            >
+                {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            </ShadButton>
+        </span>
+    </Field>;
+}
 const icons = {
     dashboard: LayoutDashboard,
     employees: Users,
@@ -181,10 +200,12 @@ export default function App() {
     const [modal, setModal] = useState(null);
     const [loginError, setLoginError] = useState('');
     const [showPassword, setShowPassword] = useState(false);
+    const [passwordVisibility, setPasswordVisibility] = useState({});
     const [recovering, setRecovering] = useState(false);
     const [secret, setSecret] = useState(null);
     const [toasts, setToasts] = useState([]);
     const [preview, setPreview] = useState(null);
+    const togglePasswordVisibility = (field) => setPasswordVisibility(visible => ({ ...visible, [field]: !visible[field] }));
     const activeUser = user && db?.users.find(u => u.id === user.id);
     const admins = activeUser?.role === 'Administrator';
     const employees = db?.employees || [];
@@ -1094,7 +1115,15 @@ export default function App() {
     const accountSettings = () => <>
         <div className="grid gap-5 xl:grid-cols-2">
             <Card><CardTitle>Account information</CardTitle><div className="grid gap-4 p-5 sm:grid-cols-2">{[['Display name', activeUser.name], ['Username', activeUser.username], ['Email', activeUser.email], ['Role', activeUser.role], ['Access scope', 'All departments'], ['Last sign-in', activeUser.lastLogin ? new Date(activeUser.lastLogin).toLocaleString('en-US') : 'This session']].map(([key, value]) => <div key={key}><small className="block text-muted">{key}</small><b>{value || '—'}</b></div>)}</div></Card>
-            <Card><CardTitle>Change password</CardTitle><form onSubmit={handleSubmit} data-form="password" className="grid gap-3 p-5"><Field label="Current password" name="current" required><Input name="current" type="password" autoComplete="current-password" required /></Field><Field label="New password (8+ characters)" required><Input name="next" type="password" minLength={8} autoComplete="new-password" required /></Field><Field label="Confirm new password" required><Input name="confirm" type="password" autoComplete="new-password" required /></Field><Button tone="primary" type="submit" className="justify-self-start">Update password</Button></form></Card>
+            <Card>
+                <CardTitle>Change password</CardTitle>
+                <form onSubmit={handleSubmit} data-form="password" className="grid gap-3 p-5">
+                    <PasswordField label="Current password" name="current" autoComplete="current-password" visible={Boolean(passwordVisibility.current)} onToggle={() => togglePasswordVisibility('current')} />
+                    <PasswordField label="New password (8+ characters)" name="next" autoComplete="new-password" minLength={8} visible={Boolean(passwordVisibility.next)} onToggle={() => togglePasswordVisibility('next')} />
+                    <PasswordField label="Confirm new password" name="confirm" autoComplete="new-password" visible={Boolean(passwordVisibility.confirm)} onToggle={() => togglePasswordVisibility('confirm')} />
+                    <Button tone="primary" type="submit" className="justify-self-start">Update password</Button>
+                </form>
+            </Card>
         </div>
         {admins && <Card className="mt-5"><CardTitle>User accounts</CardTitle><div className="p-5"><Notice>Invite users and change roles in Supabase Dashboard. Account administration is intentionally unavailable to browser clients.</Notice></div>{db.users.map(account => <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={account.id}><span><b>{account.username}</b> <small className="text-muted">{account.email}</small></span><Badge>{account.role}</Badge></div>)}</Card>}
         <Card className="mt-5"><CardTitle>Role and access</CardTitle><Table headers={['Module', 'Administrator', 'HR Staff']}><>{[['Employees & 201 files', 'Manage', 'Add and edit; cannot delete'], ['Leave management', 'Approve', 'Approve'], ['Daily time record', 'Manage', 'Manage'], ['Payroll', 'Process, finalize, remove', 'Process only'], ['Reference data and audit log', 'Manage', 'View']].map((row, i) => tableRow(<>{cell(row[0])}{cell(<Badge>{row[1]}</Badge>)}{cell(<Badge>{row[2]}</Badge>)}</>, i))}</></Table></Card>
@@ -1328,8 +1357,8 @@ export default function App() {
                             <h2 className="text-2xl font-bold">Choose a new password</h2>
                             <p className="mt-1 text-sm text-muted">Set a new password for your PamHR account.</p>
                         </div>
-                        <Field label="New password (8+ characters)" required><Input name="next" type="password" minLength={8} autoComplete="new-password" required className="w-full" /></Field>
-                        <Field label="Confirm new password" required><Input name="confirm" type="password" autoComplete="new-password" required className="w-full" /></Field>
+                        <PasswordField label="New password (8+ characters)" name="next" autoComplete="new-password" minLength={8} visible={Boolean(passwordVisibility.recoveryNext)} onToggle={() => togglePasswordVisibility('recoveryNext')} />
+                        <PasswordField label="Confirm new password" name="confirm" autoComplete="new-password" visible={Boolean(passwordVisibility.recoveryConfirm)} onToggle={() => togglePasswordVisibility('recoveryConfirm')} />
                         {loginError && <Notice kind="error">{loginError}</Notice>}
                         <Button type="submit" tone="primary" className="w-full">Update password</Button>
                     </form>

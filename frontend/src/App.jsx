@@ -8,7 +8,22 @@ import {
 import lguLogo from './assets/lgu_logo.png';
 import DashboardPage from './components/dashboard/Page';
 import Dialog from './components/ui/Dialog';
+import { Alert as ShadAlert, AlertDescription } from './components/ui/alert';
+import { Badge as ShadBadge } from './components/ui/badge';
+import { Button as ShadButton } from './components/ui/button';
+import { Card as ShadCard, CardHeader, CardTitle as ShadCardTitle } from './components/ui/card';
+import { Checkbox } from './components/ui/checkbox';
+import { Input as ShadInput } from './components/ui/input';
+import { Label } from './components/ui/label';
 import NotificationContainer from './components/notifications/Container';
+import {
+    Select as ShadSelect, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from './components/ui/select';
+import {
+    Table as ShadTable, TableBody, TableHead, TableHeader, TableRow,
+} from './components/ui/table';
+import { Tabs as ShadTabs, TabsList, TabsTrigger } from './components/ui/tabs';
+import { Textarea } from './components/ui/textarea';
 import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, cscLateDays, dtrStatus, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, calcLeaveAccrual, NAV, nid, periodById, periods, currentPeriodId, r2, sgName, todayISO, workdays, } from './domain';
 import { diffAppState, loadAppState, saveAppChanges, supabase } from './data/supabase';
 const classes = (...v) => v.filter(Boolean).join(' ');
@@ -16,7 +31,7 @@ const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maxi
 const recordLabel = (t) => { const w = String(t || '').replace(/([a-z])([A-Z])/g, '$1 $2').split(' '); return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' '); };
 const stampFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 function Button({ children, tone = 'default', size = 'normal', className = '', ...props }) {
-    const tones = { default: 'border-line bg-card text-ink hover:border-brand hover:bg-interactive-hover hover:text-interactive-hover-text', primary: 'border-brand bg-brand text-white hover:brightness-95', danger: 'border-danger bg-danger text-white hover:brightness-95', ghost: 'border-transparent bg-transparent text-brand hover:bg-interactive-hover hover:text-interactive-hover-text' };
+    const variants = { default: 'outline', primary: 'default', danger: 'destructive', ghost: 'ghost' };
     const label = typeof children === 'string' ? children.trim().toLowerCase() : '';
     const icon = label.startsWith('add') || label.startsWith('new ') ? Plus
         : label.startsWith('record') ? 'record'
@@ -35,10 +50,10 @@ function Button({ children, tone = 'default', size = 'normal', className = '', .
                                                         : label.startsWith('mark') || label.startsWith('confirm') ? Check
                                                             : null;
     const Icon = icon === 'record' ? Pencil : icon;
-    return <button className={classes('inline-flex items-center justify-center gap-2 rounded border font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50', tones[tone], size === 'small' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 text-sm', className)} {...props}>{Icon && <Icon aria-hidden="true" className={classes('shrink-0', size === 'small' ? 'h-3.5 w-3.5' : 'h-4 w-4')} strokeWidth={1.8} />}{children}</button>;
+    return <ShadButton variant={variants[tone]} size={size === 'small' ? 'sm' : 'default'} className={classes('font-semibold', className)} {...props}>{Icon && <Icon aria-hidden="true" className="shrink-0" strokeWidth={1.8} />}{children}</ShadButton>;
 }
 function Card({ children, className = '' }) {
-    return <section className={classes('min-w-0 overflow-hidden rounded-md border border-line bg-card shadow-card ', className)}>{children}</section>;
+    return <ShadCard className={classes('min-w-0 overflow-hidden rounded-md border-line bg-card shadow-card', className)}>{children}</ShadCard>;
 }
 function CardTitle({ children, action }) {
     const titleIcons = {
@@ -68,28 +83,43 @@ function CardTitle({ children, action }) {
         'Payroll by department': WalletCards,
     };
     const Icon = typeof children === 'string' ? titleIcons[children] : null;
-    return <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4"><h2 className="inline-flex items-center gap-2 text-sm font-bold">{Icon && <Icon aria-hidden="true" className="h-4 w-4 text-brand" />}{children}</h2>{action}</div>;
+    return <CardHeader className="flex-row items-center justify-between gap-3 space-y-0 border-b border-line px-5 py-4"><ShadCardTitle className="inline-flex items-center gap-2 text-sm font-bold">{Icon && <Icon aria-hidden="true" className="h-4 w-4 text-brand" />}{children}</ShadCardTitle>{action}</CardHeader>;
 }
 function Field({ label, name, required, children, className = '' }) {
-    return <label className={classes('grid min-w-0 gap-1.5 text-sm font-medium text-ink', className)}><span>{label}{required && <b className="ml-1 text-danger">*</b>}</span>{children || <input className="control" name={name} required={required} />}</label>;
+    return <Label className={classes('grid min-w-0 gap-1.5 text-sm font-medium text-ink', className)}><span>{label}{required && <b className="ml-1 text-danger">*</b>}</span>{children || <Input name={name} required={required} />}</Label>;
 }
-function Input(props) { return <input {...props} className={classes('control', props.className)} />; }
-function Select({ name, options, value, required, ...props }) {
-    return <select name={name} defaultValue={value} required={required} className="control" {...props}>{options.map((x) => <option value={x[0]} key={x[0]}>{x[1]}</option>)}</select>;
+function Input({ className = '', ...props }) { return <ShadInput {...props} className={className} />; }
+const emptySelectValue = '__select_empty__';
+function selectItemValue(value) { return String(value ?? '') === '' ? emptySelectValue : String(value); }
+function Select({ name, options, value, required, disabled, className = '', onChange, ...props }) {
+    const initialValue = value === undefined ? options[0]?.[0] : value;
+    return <ShadSelect
+        name={name}
+        defaultValue={initialValue === undefined ? undefined : selectItemValue(initialValue)}
+        required={required}
+        disabled={disabled}
+        onValueChange={(selected) => onChange?.({ target: { name, value: selected === emptySelectValue ? '' : selected } })}
+    >
+        <SelectTrigger className={classes('w-full', className)} {...props}><SelectValue /></SelectTrigger>
+        <SelectContent>{options.map(([optionValue, label]) => {
+            const itemValue = selectItemValue(optionValue);
+            return <SelectItem value={itemValue} key={itemValue}>{label}</SelectItem>;
+        })}</SelectContent>
+    </ShadSelect>;
 }
 function Table({ headers, children, columns = [] }) {
-    return <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm"><thead><tr>{headers.map((h, i) => <th className={classes('whitespace-nowrap border-b border-line bg-thead px-4 py-3 text-xs font-semibold text-muted', columns[i])} key={i}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
+    return <ShadTable className="border-collapse text-left"><TableHeader><TableRow className="hover:bg-transparent">{headers.map((h, i) => <TableHead className={classes('border-b border-line px-4 py-3', columns[i])} key={i}>{h}</TableHead>)}</TableRow></TableHeader><TableBody>{children}</TableBody></ShadTable>;
 }
 function Empty({ children }) { return <div className="px-5 py-10 text-center text-sm text-muted">{children}</div>; }
 function Notice({ children, kind = 'info' }) {
     const Icon = kind === 'warning' ? TriangleAlert : kind === 'error' ? CircleAlert : Info;
-    return <div className={classes('notice flex items-start gap-3 rounded border p-3 text-sm', `notice-${kind}`)} role={kind === 'info' ? undefined : 'alert'}><Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /><div>{children}</div></div>;
+    return <ShadAlert className={classes('notice flex items-start gap-3 rounded border p-3 text-sm', `notice-${kind}`)} role={kind === 'info' ? undefined : 'alert'}><Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /><AlertDescription>{children}</AlertDescription></ShadAlert>;
 }
 function Badge({ children }) {
     const tone = ['Approved', 'Finalized', 'Active', 'Present'].includes(children) ? 'border-green-300 bg-green-50 text-green-800' :
         ['Pending', 'Processing', 'Late', 'Undertime', 'On Leave', 'Late & Undertime'].includes(children) ? 'border-amber-300 bg-amber-50 text-amber-900' :
             ['Rejected', 'Absent'].includes(children) ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-300 bg-slate-100 text-slate-700';
-    return <span className={classes('inline-flex whitespace-nowrap rounded border px-2 py-0.5 text-xs font-semibold', tone)}>{children}</span>;
+    return <ShadBadge variant="outline" className={classes('whitespace-nowrap rounded border px-2 py-0.5 text-xs font-semibold', tone)}>{children}</ShadBadge>;
 }
 function Stat({ label, value, hint, children, className = '' }) {
     return <Card className={classes('px-5 py-4', className)}><div className="text-xs font-medium text-muted">{label}</div><div className="mt-1 text-2xl font-bold tracking-tight">{value}</div><div className="mt-1 text-xs text-muted">{hint}</div>{children}</Card>;
@@ -109,7 +139,7 @@ function PageTop({ title, subtitle, actions }) {
     return <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h1 className="inline-flex items-center gap-2 text-2xl font-bold tracking-tight">{Icon && <Icon aria-hidden="true" className="h-6 w-6 text-brand" />}{title}</h1><p className="mt-1 text-sm text-muted">{subtitle}</p></div><div className="flex flex-wrap gap-2">{actions}</div></div>;
 }
 function Tabs({ items, value, onChange }) {
-    return <div role="tablist" className="mb-5 flex gap-1 overflow-x-auto border-b border-line">{items.map(([id, label]) => <button key={id} role="tab" aria-selected={value === id} onClick={() => onChange(id)} className={classes('whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold', value === id ? 'border-brand text-brand' : 'border-transparent text-muted hover:bg-interactive-hover hover:text-interactive-hover-text')}>{label}</button>)}</div>;
+    return <ShadTabs value={value} onValueChange={onChange}><TabsList className="mb-5 flex w-full gap-1 overflow-x-auto border-b border-line">{items.map(([id, label]) => <TabsTrigger key={id} value={id} className="whitespace-nowrap">{label}</TabsTrigger>)}</TabsList></ShadTabs>;
 }
 function Person({ employee }) { return <div className="flex items-center gap-3"><span className="avatar">{ini(employee)}</span><span className="min-w-0"><b className="block truncate">{ename(employee)}</b><small className="text-muted">{employee.no}</small></span></div>; }
 const icons = {
@@ -946,7 +976,7 @@ export default function App() {
             const rows = db.promotions.filter(x => x.empId === e.id).sort((a, b) => b.date.localeCompare(a.date));
             body = <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open('promotion', e.id)}>Record promotion</Button>}>Promotion history</CardTitle>{rows.length ? <Table headers={['Date', 'From position', 'To position', 'From grade', 'To grade']}>{rows.map(r => tableRow(<>{cell(fd(r.date))}{cell(r.oldPos)}{cell(r.newPos)}{cell(r.oldSg)}{cell(r.newSg)}</>, r.id))}</Table> : <Empty>No promotions recorded.</Empty>}</Card>;
         }
-        return <><PageTop title="Employee profile" subtitle={<><button className="text-brand" onClick={() => setEmployeeId(null)}>Employees</button> › {e.no}</>} actions={<><Button aria-label={`Edit ${ename(e)}`} title="Edit employee" onClick={() => open('employee', e.id)}><Pencil aria-hidden="true" className="h-4 w-4" />Edit</Button><Button tone="primary" onClick={() => open('promotion', e.id)}><Plus aria-hidden="true" className="h-4 w-4" />Record promotion</Button></>} />
+        return <><PageTop title="Employee profile" subtitle={<><ShadButton type="button" variant="link" className="h-auto p-0 text-brand" onClick={() => setEmployeeId(null)}>Employees</ShadButton> › {e.no}</>} actions={<><Button aria-label={`Edit ${ename(e)}`} title="Edit employee" onClick={() => open('employee', e.id)}><Pencil aria-hidden="true" className="h-4 w-4" />Edit</Button><Button tone="primary" onClick={() => open('promotion', e.id)}><Plus aria-hidden="true" className="h-4 w-4" />Record promotion</Button></>} />
             <Card className="mb-5"><div className="flex flex-wrap items-center gap-4 p-5"><span className="avatar h-14 w-14 text-lg">{ini(e)}</span><div className="min-w-[190px] flex-1"><h2 className="text-xl font-bold">{ename(e)}</h2><p className="text-sm text-muted">{get('positions', e.posId)?.title} · {get('departments', e.deptId)?.name}</p><div className="mt-2 flex gap-2"><Badge>{e.status}</Badge><Badge>{get('types', e.typeId)?.name}</Badge>{e.rhu && <Badge>RHU Personnel · Hazard Pay</Badge>}</div></div><div className="grid grid-cols-2 gap-4 text-sm lg:grid-cols-4"><div><small className="block text-muted">Employee no.</small><b>{e.no}</b></div><div><small className="block text-muted">Date hired</small><b>{fd(e.hired)}</b></div><div><small className="block text-muted">Salary grade</small><b>{sgName(db, e.sgId)}</b></div><div><small className="block text-muted">Monthly rate</small><b>{fm(salary?.rate || 0)}</b></div></div></div></Card>
             <Tabs items={tabItems} value={profileTab} onChange={setProfileTab} />{body}
         </>;
@@ -972,7 +1002,7 @@ export default function App() {
         const recorded = rows.filter(r => r.record), absentTotal = recorded.reduce((n, r) => n + r.record.absent, 0), lateTotal = recorded.reduce((n, r) => n + r.record.lateMin, 0);
         const lateText = (m) => m ? `${Math.floor(m / 60)} h ${m % 60} m` : '—';
         return <><PageTop title="Daily time record" subtitle="Final days per pay period from the employee’s submitted DTR" actions={<Button tone="primary" onClick={() => open('dtr')}>Add record</Button>} />
-            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2"><Select className="control w-full sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setDtrPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /><span className="text-sm text-muted">Working days: <b className="text-ink">{workingDays}</b></span></div>
+            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2"><Select className="sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setDtrPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /><span className="text-sm text-muted">Working days: <b className="text-ink">{workingDays}</b></span></div>
             <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="DTR Recorded" value={`${recorded.length} of ${rows.length}`} hint="Active employees" /><Stat label="Days absent" value={absentTotal} hint="Deducted in payroll" /><Stat label="Late" value={lateText(lateTotal)} hint="Deducted using the CSC table" /><Stat label="Not recorded" value={rows.length - recorded.length} hint="Needed before processing payroll" /></div>
             <Card><Table headers={['Employee', 'Days present', 'Days absent', 'Late', 'Late (days)', 'Status', 'Action']}>{rows.map(({ e, record }) => tableRow(<>{cell(empName(e.id), 'min-w-[180px]')}{cell(record ? record.present : '—')}{cell(record ? record.absent : '—')}{cell(record ? lateText(record.lateMin) : '—')}{cell(record ? cscLateDays(record.lateMin).toFixed(3) : '—')}{cell(<Badge>{dtrStatus(record)}</Badge>)}{cell(record ? rowActions(<Button size="small" onClick={() => open('dtr', record.id)}>Edit</Button>, <Button size="small" onClick={() => confirm('deleteDtr', record.id)}>Remove</Button>) : <Button size="small" onClick={() => open('dtr', undefined, { empId: e.id })}>Add</Button>)}</>, e.id))}</Table></Card>
         </>;
@@ -1003,7 +1033,7 @@ export default function App() {
             <p className="print-date">Printed {fd(todayISO())}</p>
         </div>, document.getElementById('print-root'));
         return <><PageTop title="Payroll" subtitle="Semi-monthly payroll for active employees" actions={<><Button onClick={() => window.print()}>Print</Button><Button onClick={() => doAction('csv')}>Copy as CSV</Button><Button onClick={() => open('payroll')}>Add record</Button><Button tone="primary" disabled={missingDtr.length > 0} title={missingDtr.length ? 'Complete DTR for all active employees before processing' : undefined} onClick={() => doAction('process')}>Process payroll</Button><span className="mx-1 hidden w-px self-stretch bg-line lg:block" aria-hidden="true" /><Button disabled={incomplete} title={incomplete ? 'Complete DTR and payroll records for all active employees before finalizing' : undefined} onClick={() => onlyAdmin('finalize payroll') && (records.length ? confirm('finalize') : doAction('finalize'))}>Finalize period</Button></>} />
-            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2"><Select className="control w-full sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setPayPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /><span className="flex items-center gap-2 text-sm text-muted">Status <Badge>{status}</Badge></span></div>
+            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2"><Select className="sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setPayPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /><span className="flex items-center gap-2 text-sm text-muted">Status <Badge>{status}</Badge></span></div>
             {missingDtr.length > 0 && <div className="mb-5"><Notice kind="warning">{missingDtr.length} active employee(s) are missing DTR for this period. Complete all DTR records before processing or finalizing payroll.</Notice></div>}
             {missingDtr.length === 0 && missingPayroll.length > 0 && <div className="mb-5"><Notice kind="info">{missingPayroll.length} active employee(s) do not have a payroll draft yet. Process payroll to generate the missing drafts for review.</Notice></div>}
             {payrollWithoutDtr.length > 0 && <div className="mb-5"><Notice kind="error">{payrollWithoutDtr.length} payroll record(s) have no matching DTR and must be corrected before finalization.</Notice></div>}
@@ -1054,7 +1084,7 @@ export default function App() {
         </div>, document.getElementById('print-root'));
         return <><PageTop title="Reports" subtitle="Summaries across employees, departments, leave, attendance and payroll" actions={<><Button onClick={() => window.print()}>Print</Button><Button onClick={copyReport}>Copy as CSV</Button></>} />
             <Tabs items={[['headcount', 'Headcount'], ['leave', 'Leave balances'], ['attendance', 'Attendance'], ['payroll', 'Payroll']]} value={reportTab} onChange={setReportTab} />
-            {periodic && <div className="mb-4"><Select className="control w-full sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setReportPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /></div>}
+            {periodic && <div className="mb-4"><Select className="sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setReportPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /></div>}
             <Card><CardTitle>{report.title}</CardTitle><p className="px-5 py-3 text-sm text-muted">{report.note}</p>
                 {report.rows.length ? <Table headers={report.headers}>{report.rows.map((r, i) => tableRow(<>{r.map((c, j) => cell(c))}</>, i))}{report.foot && tableRow(<>{report.foot.map((c, j) => cell(<b>{c}</b>))}</>, 'total')}</Table> : <Empty>{periodic ? 'No records for this period yet.' : 'No employees yet. Add employees to see this report.'}</Empty>}
             </Card>
@@ -1168,7 +1198,7 @@ export default function App() {
                     <div className="grid gap-3 sm:grid-cols-2"><Field label="Department" required><Select name="deptId" value={v.deptId} options={db.departments.map(d => [d.id, d.name])} required /></Field><Field label="Position" required><Select name="posId" value={v.posId} options={db.positions.map(d => [d.id, d.title])} required /></Field></div>
                     <div className="grid gap-3 sm:grid-cols-2"><Field label="Employment type" required><Select name="typeId" value={v.typeId} options={db.types.map(d => [d.id, d.name])} required /></Field><Field label="Salary grade" required><Select name="sgId" value={v.sgId} options={db.salaryGrades.map(s => [s.id, `SG-${s.grade} · Step ${s.step}`])} required /></Field></div>
                     <div className="grid gap-3 sm:grid-cols-2"><Field label="Date hired" required><Input name="hired" type="date" defaultValue={v.hired} required /></Field><Field label="Status"><Select name="status" value={v.status} options={options(['Active', 'Inactive'])} /></Field></div>
-                    <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="rhu" defaultChecked={v.rhu} />Rural Health Unit personnel (receives hazard pay)</label>
+                    <Label className="flex items-center gap-2 text-sm"><Checkbox name="rhu" defaultChecked={v.rhu} />Rural Health Unit personnel (receives hazard pay)</Label>
                 </>, e ? 'Save changes' : 'Add employee');
                 break;
             }
@@ -1177,7 +1207,7 @@ export default function App() {
                 subtitle = 'Enter the employee’s leave details for approval.';
                 content = form('leave', <><Field label="Employee" required><Select name="empId" options={employeeOptions(false)} required /></Field><Field label="Leave type" required><Select name="typeId" options={db.leaveTypes.map(t => [t.id, t.name])} required /></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="Start date" required><Input name="start" type="date" min={todayISO()} required /></Field><Field label="End date" required><Input name="end" type="date" min={todayISO()} required /></Field></div>
                     {preview?.kind === 'leave' ? <Notice kind={preview.count > preview.remaining ? 'warning' : 'info'}><b>{preview.count} working day{preview.count === 1 ? '' : 's'}</b> (weekends and holidays excluded). Remaining {preview.name}: {preview.remaining} days.</Notice> : <Notice>Pick dates to see working days and remaining credits.</Notice>}
-                    <Field label="Reason" required><textarea className="control" name="reason" rows={3} required /></Field><Notice>New requests are marked Pending and sent for approval. Leave credits are applied after approval.</Notice></>, 'Add leave request');
+                    <Field label="Reason" required><Textarea name="reason" rows={3} required /></Field><Notice>New requests are marked Pending and sent for approval. Leave credits are applied after approval.</Notice></>, 'Add leave request');
                 break;
             case 'review': {
                 const leave = db.leaves.find(l => l.id === modal.id);
@@ -1313,7 +1343,7 @@ export default function App() {
                         <Field label="Email address" required><Input name="email" type="email" autoComplete="email" autoFocus required className="w-full" /></Field>
                         {loginError && <Notice kind="error">{loginError}</Notice>}
                         <Button type="submit" tone="primary" className="w-full">Send reset link</Button>
-                        <button type="button" className="justify-self-center text-sm font-semibold text-brand hover:underline" onClick={() => { setRecovering(false); setLoginError(''); setSecret(null); }}>Back to sign in</button>
+                        <ShadButton type="button" variant="link" className="h-auto justify-self-center p-0 text-sm font-semibold text-brand" onClick={() => { setRecovering(false); setLoginError(''); setSecret(null); }}>Back to sign in</ShadButton>
                     </form>
                 ) : (
                     <form data-form="login" onSubmit={handleSubmit} className="grid w-full max-w-md gap-4">
@@ -1322,9 +1352,9 @@ export default function App() {
                             <p className="mt-1 text-sm text-muted">Use your PamHR account to continue.</p>
                         </div>
                         <Field label="Email address" required><span className="login-input-wrap relative block"><UserRound className="login-input-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" /><Input name="email" type="email" autoComplete="email" autoFocus placeholder=" " required className="w-full pl-9" /></span></Field>
-                        <Field label="Password" required><span className="login-input-wrap relative block"><Lock className="login-input-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" /><Input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder=" " required className="w-full pl-9 pr-10" /><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(v => !v)} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{showPassword ? <EyeOff aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}</button></span></Field>
+                        <Field label="Password" required><span className="login-input-wrap relative block"><Lock className="login-input-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" /><Input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder=" " required className="w-full pl-9 pr-10" /><ShadButton variant="ghost" size="icon" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(v => !v)} className="absolute right-1.5 top-1/2 h-8 w-8 -translate-y-1/2 p-1.5 text-muted hover:text-ink">{showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}</ShadButton></span></Field>
                         {loginError && <Notice kind="error">{loginError}</Notice>}
-                        <button type="button" className="justify-self-center text-sm font-semibold text-brand hover:underline" onClick={() => { setRecovering(true); setLoginError(''); setSecret(null); }}>Forgot password?</button>
+                        <ShadButton type="button" variant="link" className="h-auto justify-self-center p-0 text-sm font-semibold text-brand" onClick={() => { setRecovering(true); setLoginError(''); setSecret(null); }}>Forgot password?</ShadButton>
                         <Button type="submit" tone="primary" className="w-full"><LogIn className="h-4 w-4" aria-hidden="true" />Sign in</Button>
                     </form>
                 )}
@@ -1336,14 +1366,14 @@ export default function App() {
         <div className={classes('min-h-screen md:grid', collapsed ? 'md:grid-cols-[76px_minmax(0,1fr)]' : 'md:grid-cols-[250px_minmax(0,1fr)]')}>
             {mobileNav && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setMobileNav(false)} />}
             <aside className={classes('sidebar-ink fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-line bg-side px-3 py-5 transition-transform md:sticky md:top-0 md:h-screen md:w-auto md:translate-x-0', mobileNav ? 'translate-x-0' : '-translate-x-full', collapsed && 'md:px-2')}>
-                <div className={classes('mb-6 flex items-center gap-2 px-2', collapsed && 'md:flex-col md:items-center md:gap-3 md:px-0')}><img src={lguLogo} alt="LGU Pamplona seal" className={classes('h-10 w-10 shrink-0 rounded-full bg-white object-contain p-0.5', collapsed && 'md:hidden')} /><div className={classes('min-w-0 flex-1', collapsed && 'md:hidden')}><b className="block text-xl">PamHR</b><small className="sidebar-muted block text-balance text-xs">LGU Pamplona, Camarines Sur</small></div><button className="sidebar-toggle rounded border p-2 md:hidden" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X className="h-5 w-5" /></button><button className="sidebar-toggle hidden rounded border p-2 md:block" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand' : 'Collapse'} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}</button></div>
+                <div className={classes('mb-6 flex items-center gap-2 px-2', collapsed && 'md:flex-col md:items-center md:gap-3 md:px-0')}><img src={lguLogo} alt="LGU Pamplona seal" className={classes('h-10 w-10 shrink-0 rounded-full bg-white object-contain p-0.5', collapsed && 'md:hidden')} /><div className={classes('min-w-0 flex-1', collapsed && 'md:hidden')}><b className="block text-xl">PamHR</b><small className="sidebar-muted block text-balance text-xs">LGU Pamplona, Camarines Sur</small></div><ShadButton variant="ghost" size="icon" className="sidebar-toggle rounded border p-2 md:hidden" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X className="h-5 w-5" /></ShadButton><ShadButton variant="ghost" size="icon" className="sidebar-toggle hidden rounded border p-2 md:block" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand' : 'Collapse'} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}</ShadButton></div>
                 <nav aria-label="Main" className="grid gap-1">{NAV.map(([key, label]) => {
                     const Icon = icons[key];
-                    return <button key={key} title={collapsed ? label : undefined} aria-label={label} aria-current={page === key ? 'page' : undefined} onClick={() => go(key)} className={classes('sidebar-nav-link flex items-center gap-3 rounded px-3 py-3 text-left text-sm font-medium', page === key && 'sidebar-nav-link-active', collapsed && 'md:justify-center md:px-2')}><Icon className="h-5 w-5 shrink-0" /><span className={collapsed ? 'md:hidden' : ''}>{label}</span></button>;
+                    return <ShadButton key={key} type="button" variant="ghost" title={collapsed ? label : undefined} aria-label={label} aria-current={page === key ? 'page' : undefined} onClick={() => go(key)} className={classes('sidebar-nav-link w-full justify-start gap-3 rounded px-3 py-3 text-left text-sm font-medium', page === key && 'sidebar-nav-link-active', collapsed && 'md:justify-center md:px-2')}><Icon className="h-5 w-5 shrink-0" /><span className={collapsed ? 'md:hidden' : ''}>{label}</span></ShadButton>;
                 })}</nav>
-                <div className={classes('sidebar-footer mt-auto flex items-center gap-3 border-t px-2 pt-4', collapsed && 'md:flex-col md:gap-2 md:px-0')}><span className="avatar">{activeUser.name.split(' ').map((w) => w[0]).join('')}</span><div className={classes('min-w-0 flex-1', collapsed && 'md:hidden')}><b className="block truncate text-sm">{activeUser.name}</b><small className="sidebar-muted text-xs">{activeUser.role}</small></div><button onClick={() => confirm('logout')} aria-label="Sign out" title={collapsed ? 'Sign out' : undefined} className={classes('sidebar-signout inline-flex items-center gap-1.5 text-xs font-semibold', collapsed && 'md:rounded md:p-2')}><LogOut className={collapsed ? 'h-3.5 w-3.5 md:h-5 md:w-5' : 'h-3.5 w-3.5'} aria-hidden="true" /><span className={collapsed ? 'md:hidden' : ''}>Sign out</span></button></div>
+                <div className={classes('sidebar-footer mt-auto flex items-center gap-3 border-t px-2 pt-4', collapsed && 'md:flex-col md:gap-2 md:px-0')}><span className="avatar">{activeUser.name.split(' ').map((w) => w[0]).join('')}</span><div className={classes('min-w-0 flex-1', collapsed && 'md:hidden')}><b className="block truncate text-sm">{activeUser.name}</b><small className="sidebar-muted text-xs">{activeUser.role}</small></div><ShadButton type="button" variant="ghost" onClick={() => confirm('logout')} aria-label="Sign out" title={collapsed ? 'Sign out' : undefined} className={classes('sidebar-signout h-auto min-w-0 gap-1.5 px-0 py-0 text-xs font-semibold hover:bg-transparent', collapsed && 'md:rounded md:p-2')}><LogOut className={collapsed ? 'h-3.5 w-3.5 md:h-5 md:w-5' : 'h-3.5 w-3.5'} aria-hidden="true" /><span className={collapsed ? 'md:hidden' : ''}>Sign out</span></ShadButton></div>
             </aside>
-            <button onClick={() => setMobileNav(true)} aria-label="Open navigation" className="fixed left-3 top-3 z-20 rounded border border-line bg-card p-2 md:hidden"><span className="block h-0.5 w-5 bg-ink" /><span className="my-1 block h-0.5 w-5 bg-ink" /><span className="block h-0.5 w-5 bg-ink" /></button>
+            <ShadButton type="button" variant="outline" size="icon" onClick={() => setMobileNav(true)} aria-label="Open navigation" className="fixed left-3 top-3 z-20 border-line bg-card p-2 md:hidden"><span className="block h-0.5 w-5 bg-ink" /><span className="my-1 block h-0.5 w-5 bg-ink" /><span className="block h-0.5 w-5 bg-ink" /></ShadButton>
             <main className="min-w-0 px-4 pb-10 pt-16 sm:px-6 md:px-8 md:pt-7">{content}</main>
         </div>
         <NotificationContainer notifications={toasts} />

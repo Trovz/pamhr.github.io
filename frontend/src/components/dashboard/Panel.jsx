@@ -1,4 +1,5 @@
 import { CalendarCheck, Clock, FolderOpen, ScrollText } from 'lucide-react';
+import { Card, CardHeader, CardTitle } from '../ui/card';
 
 export default function DashboardPanel({ title, action, children }) {
   const icons = {
@@ -10,15 +11,15 @@ export default function DashboardPanel({ title, action, children }) {
   const Icon = icons[title];
 
   return (
-    <section className="flex min-w-0 flex-col overflow-hidden rounded-md border border-line bg-card shadow-card">
-      <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
-        <h2 className="inline-flex items-center gap-2 text-sm font-bold">
+    <Card className="flex min-w-0 flex-col overflow-hidden rounded-md border-line bg-card shadow-card">
+      <CardHeader className="flex-row items-center justify-between gap-3 space-y-0 border-b border-line px-5 py-4">
+        <CardTitle className="inline-flex items-center gap-2 text-sm font-bold">
           {Icon && <Icon aria-hidden="true" className="h-4 w-4 text-brand" />}
           {title}
-        </h2>
+        </CardTitle>
         {action}
-      </div>
+      </CardHeader>
       {children}
-    </section>
+    </Card>
   );
 }

@@ -1,15 +1,17 @@
 import DashboardPanel from './Panel';
 import DashboardTable from './Table';
+import { Button } from '../ui/button';
 
 export default function PendingLeavePanel({ leaves, onViewAll, onReview }) {
   const action = (
-    <button
-      className="rounded px-2.5 py-1 text-xs font-semibold text-brand hover:bg-interactive-hover hover:text-interactive-hover-text"
+    <Button
+      variant="ghost"
+      size="sm"
       onClick={onViewAll}
       type="button"
     >
       View all
-    </button>
+    </Button>
   );
 
   const rows = leaves.slice(0, 6).map(leave => ({
@@ -19,15 +21,16 @@ export default function PendingLeavePanel({ leaves, onViewAll, onReview }) {
       <span className="whitespace-nowrap">{leave.dateRange}</span>,
       <span className="whitespace-nowrap">{leave.leaveType}</span>,
       leave.days,
-      <button
-        className="rounded border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink hover:border-brand hover:bg-interactive-hover hover:text-interactive-hover-text"
+      <Button
+        variant="outline"
+        size="sm"
         aria-label={`Review leave request for ${leave.employeeName}`}
         key="review"
         onClick={() => onReview(leave.id)}
         type="button"
       >
         Review
-      </button>,
+      </Button>,
     ],
   }));
 

@@ -1,4 +1,5 @@
 import { Plus } from 'lucide-react';
+import { Button } from '../ui/button';
 import AttendanceSummary from './AttendanceSummary';
 import DashboardStatCard from './StatCard';
 import PendingLeavePanel from './PendingLeavePanel';
@@ -29,14 +30,14 @@ export default function DashboardPage({
             {userRole}, Municipal HR Office
           </p>
         </div>
-        <button
-          className="inline-flex items-center justify-center gap-2 rounded border border-brand bg-brand px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+        <Button
+          variant="default"
           onClick={onAddEmployee}
           type="button"
         >
           <Plus aria-hidden="true" className="h-4 w-4 shrink-0" strokeWidth={1.8} />
           Add Employee
-        </button>
+        </Button>
       </div>
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map(stat => <DashboardStatCard key={stat.label} {...stat} />)}

@@ -1,15 +1,17 @@
 import DashboardPanel from './Panel';
 import DashboardTable from './Table';
+import { Button } from '../ui/button';
 
 export default function RecentActivityPanel({ activities, onViewAll }) {
   const action = (
-    <button
-      className="rounded px-2.5 py-1 text-xs font-semibold text-brand hover:bg-interactive-hover hover:text-interactive-hover-text"
+    <Button
+      variant="ghost"
+      size="sm"
       onClick={onViewAll}
       type="button"
     >
       Audit log
-    </button>
+    </Button>
   );
 
   const rows = activities.slice(0, 6).map(activity => ({

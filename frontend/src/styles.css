@@ -110,16 +110,6 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 .sidebar-footer { border-color: color-mix(in srgb, var(--side-ink) 15%, transparent); }
 .sidebar-signout { color: var(--side-ink); }
 .sidebar-signout:hover { color: var(--side-active-ink); }
-.control {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--card);
-  padding: 9px 11px;
-  color: var(--ink);
-}
-.control:focus { outline: 2px solid color-mix(in srgb, var(--brand) 35%, transparent); border-color: var(--brand); }
 .avatar {
   display: inline-flex;
   width: 34px;

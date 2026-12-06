@@ -1,7 +1,7 @@
 import './env.js';
 import bcrypt from 'bcryptjs';
 import { fileURLToPath } from 'node:url';
-import { seed } from '../src/domain.js';
+import { seed } from '../frontend/src/domain.js';
 import { closeDb, first, insertRow, openDb, q, run, transaction } from './db.js';
 import { STATE_ORDER } from './tables.js';
 

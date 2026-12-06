@@ -1,1 +1,1 @@
-export default { plugins: { tailwindcss: {}, autoprefixer: {} } }
+export default { plugins: { tailwindcss: { config: './frontend/tailwind.config.js' }, autoprefixer: {} } }

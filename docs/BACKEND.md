@@ -24,11 +24,11 @@ Percent-encode reserved characters in the database password. Keep this URI serve
 
 ## Initialize a test database
 
-Use a disposable Supabase project first. In the Supabase Dashboard, open **SQL Editor** and run the complete contents of `server/schema.postgres.sql` as a query. This creates the base tables without loading sample HR records. Then run the complete contents of `supabase/rls.sql` as a separate query. The second script creates the Auth profile table, role-based RLS, and the transactional `apply_app_changes` function used by the browser. It also creates profiles for existing Auth users that do not already have one.
+Use a disposable Supabase project first. In the Supabase Dashboard, open **SQL Editor** and run the complete contents of `backend/schema.postgres.sql` as a query. This creates the base tables without loading sample HR records. Then run the complete contents of `backend/supabase/rls.sql` as a separate query. The second script creates the Auth profile table, role-based RLS, and the transactional `apply_app_changes` function used by the browser. It also creates profiles for existing Auth users that do not already have one.
 
-Review the scripts and confirm they complete without SQL errors before testing the app. `supabase/rls.sql` has not been live-tested; do not use it with real employee data until it has been validated on a non-production project.
+Review the scripts and confirm they complete without SQL errors before testing the app. `backend/supabase/rls.sql` has not been live-tested; do not use it with real employee data until it has been validated on a non-production project.
 
-Alternatively, the `server/` directory contains a local database setup utility. `npm run db:setup` creates the base tables and loads development sample data. It requires a working server-side `DATABASE_URL`; if the direct database host cannot be resolved from your network, copy the **Session pooler** connection URI from the Supabase Dashboard's **Connect** panel into `DATABASE_URL`. Do not run the setup utility against a database containing real HR data. `npm run db:reset` is destructive and truncates the database.
+Alternatively, the `backend/` directory contains a local database setup utility. `npm run db:setup` creates the base tables and loads development sample data. It requires a working server-side `DATABASE_URL`; if the direct database host cannot be resolved from your network, copy the **Session pooler** connection URI from the Supabase Dashboard's **Connect** panel into `DATABASE_URL`. Do not run the setup utility against a database containing real HR data. `npm run db:reset` is destructive and truncates the database.
 
 If the REST API reports `PGRST205` for `app_user_profiles`, the profile table is missing from the exposed `public` schema; make sure both SQL scripts completed in order.
 

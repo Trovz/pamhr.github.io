@@ -734,6 +734,22 @@ export default function App() {
             notify('Promotion recorded', `${ename(emp)} · ${get('positions', +f.posId).title}`);
             return;
         }
+        if (type === 'addDoc') {
+            const name = String(f.name || '').trim();
+            if (!name)
+                return notify('Document name needed', 'Enter the name of the document.', true);
+            if (db.docs.some(d => d.empId === id && d.type.toLowerCase() === name.toLowerCase()) || DOC_TYPES.some(t => t.toLowerCase() === name.toLowerCase()))
+                return notify('Document exists', `${name} is already in this 201 file.`, true);
+            if (f.date && f.date > todayISO())
+                return notify('Check the date', 'The date filed cannot be in the future.', true);
+            update(copy => {
+                copy.docs.push({ id: nid(copy.docs), empId: id, type: name, date: f.date || null });
+                log(copy, 'Added 201 file document', 'Employee201File', name);
+            });
+            setModal(null);
+            notify('Document added', name);
+            return;
+        }
         if (['education', 'eligibility', 'experience'].includes(type || '')) {
             if (type === 'experience' && f.to < f.from)
                 return notify('Check the dates', 'The end date is before the start date.', true);
@@ -888,7 +904,7 @@ export default function App() {
             return;
         }
         if (action === 'doc') {
-            update(copy => { const d = copy.docs.find(x => x.empId === id && x.type === modal?.extra); d.date = d.date ? null : todayISO(); log(copy, d.date ? 'Filed document' : 'Marked document missing', 'Employee201File', d.type); });
+            update(copy => { let d = copy.docs.find(x => x.empId === id && x.type === modal?.extra); if (!d) { d = { id: nid(copy.docs), empId: id, type: modal?.extra, date: null }; copy.docs.push(d); } d.date = d.date ? null : todayISO(); log(copy, d.date ? 'Filed document' : 'Marked document missing', 'Employee201File', d.type); });
             setModal(null);
             notify('Document updated');
             return;
@@ -1035,8 +1051,9 @@ export default function App() {
                     <Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => { setCreditEmployee(e.id); go('leave'); }}>View</Button>}><span className="inline-flex items-center gap-2"><CalendarCheck aria-hidden="true" className="h-4 w-4 text-brand" />Leave credits</span></CardTitle>{credits(e.id).map(x => <div className="flex justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={x.type.id}>{x.type.name}<b>{x.remaining} / {x.credit.total} days</b></div>)}</Card></div>
             </div>;
         else if (profileTab === 'docs') {
-            const rows = db.docs.filter(d => d.empId === e.id);
-            body = <Card><CardTitle><span className="inline-flex items-center gap-2"><FolderOpen aria-hidden="true" className="h-4 w-4 text-brand" />201 File Documents</span></CardTitle>{rows.length ? <Table headers={['Document', 'Status', 'Date filed', 'Action']}>{rows.map(d => tableRow(<>{cell(d.type)}{cell(<Badge>{d.date ? 'On file' : 'Missing'}</Badge>)}{cell(fd(d.date))}{cell(<Button size="small" onClick={() => open('doc', e.id, d.type)}>{d.date ? 'Mark missing' : 'Mark as filed today'}</Button>)}</>, d.type))}</Table> : <Empty>No documents configured.</Empty>}</Card>;
+            const own = db.docs.filter(d => d.empId === e.id);
+            const rows = [...DOC_TYPES.map(type => own.find(d => d.type === type) || { type, date: null }), ...own.filter(d => !DOC_TYPES.includes(d.type))];
+            body = <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open('addDoc', e.id)}>Add document</Button>}><span className="inline-flex items-center gap-2"><FolderOpen aria-hidden="true" className="h-4 w-4 text-brand" />201 File Documents</span></CardTitle><Table headers={['Document', 'Status', 'Date filed', 'Action']}>{rows.map(d => tableRow(<>{cell(d.type)}{cell(<Badge>{d.date ? 'On file' : 'Missing'}</Badge>)}{cell(fd(d.date))}{cell(<span className="inline-flex gap-2"><Button size="small" onClick={() => open('doc', e.id, d.type)}>{d.date ? 'Mark missing' : 'Mark as filed today'}</Button>{!DOC_TYPES.includes(d.type) && <Button size="small" onClick={() => open('removeRecord', d.id, 'docs')}>Remove</Button>}</span>)}</>, d.type))}</Table></Card>;
         }
         else if (profileTab === 'edu' || profileTab === 'elig' || profileTab === 'work') {
             const configs = { edu: ['Education', 'education', ['Level', 'School', 'Course', 'Year graduated'], ['level', 'school', 'course', 'year']], elig: ['Eligibility', 'eligibility', ['Examination / license', 'Rating', 'Exam date', 'License no.'], ['name', 'rating', 'date', 'license']], work: ['Work experience', 'experience', ['Agency', 'Position', 'From', 'To'], ['agency', 'position', 'from', 'to']] };
@@ -1369,6 +1386,10 @@ export default function App() {
             case 'position':
                 title = 'Add position';
                 content = form('position', <><Field label="Position title" required><Input name="title" required /></Field><Field label="Plantilla item no." required><Input name="item" required /></Field></>, 'Add position');
+                break;
+            case 'addDoc':
+                title = 'Add 201 file document';
+                content = form('addDoc', <><Field label="Document name" required><Input name="name" maxLength={255} required /></Field><Field label="Date filed (leave blank if still missing)"><Input name="date" type="date" max={todayISO()} /></Field></>, 'Add document');
                 break;
             case 'doc': {
                 const doc = db.docs.find(d => d.empId === modal.id && d.type === modal.extra);

@@ -4,7 +4,7 @@ The PamHR frontend is a Vite/React app. It signs in with Supabase Auth and reads
 
 ## Environment
 
-The ignored project `.env` file contains:
+Create an ignored project-root `.env` file manually; no tracked environment example file is required. Add the frontend settings:
 
 ```env
 VITE_SUPABASE_URL=https://your-project-id.supabase.co
@@ -13,11 +13,13 @@ VITE_SUPABASE_ANON_KEY=your-publishable-or-anon-key
 
 Vite exposes `VITE_*` values to the browser. Only the public publishable/anon key belongs in these variables. Never put a database password or Supabase secret/service-role key in a `VITE_*` variable or commit it.
 
-The local database setup command also needs server-only settings in `.env`:
+The local database setup command also reads these server-only settings from the same `.env` file:
 
 ```env
 DATABASE_URL=postgresql://postgres:YOUR_DATABASE_PASSWORD@YOUR_DATABASE_HOST:5432/postgres
 DB_SSL=1
+DB_POOL=10
+NODE_ENV=development
 ```
 
 Percent-encode reserved characters in the database password. Keep this URI server-side and private. `NODE_ENV=production` setup also requires `ADMIN_PASSWORD` and `STAFF_PASSWORD`.

@@ -88,15 +88,19 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 .login-screen-bg {
   position: relative;
   isolation: isolate;
+  background: var(--bg);
 }
 .login-screen-bg::before {
   content: "";
   position: absolute;
-  inset: -8px;
+  bottom: 0;
+  left: 0;
   z-index: -1;
+  width: clamp(260px, 34vw, 460px);
+  height: clamp(160px, 22vw, 260px);
   background:
     linear-gradient(rgb(18 31 51 / 45%), rgb(18 31 51 / 45%)),
-    url("./assets/LGUPamplona.jpg") center / cover no-repeat;
+    url("./assets/LGUPamplona.jpg") 50% 10% / 250% auto no-repeat;
   filter: blur(4px);
 }
 .login-brand-panel {

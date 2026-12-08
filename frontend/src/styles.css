@@ -86,9 +86,18 @@ button { cursor: pointer; }
 table { font-variant-numeric: tabular-nums; }
 h1, h2, h3 { letter-spacing: -0.01em; }
 .login-screen-bg {
+  position: relative;
+  isolation: isolate;
+}
+.login-screen-bg::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  z-index: -1;
   background:
     linear-gradient(rgb(18 31 51 / 45%), rgb(18 31 51 / 45%)),
     url("./assets/LGUPamplona.jpg") center / cover no-repeat;
+  filter: blur(4px);
 }
 .login-brand-panel {
   background: var(--side);

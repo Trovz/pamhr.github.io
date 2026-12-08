@@ -85,7 +85,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 table { font-variant-numeric: tabular-nums; }
 h1, h2, h3 { letter-spacing: -0.01em; }
-.login-screen-bg { background: var(--bg); }
+.login-screen-bg {
+  background:
+    linear-gradient(rgb(18 31 51 / 45%), rgb(18 31 51 / 45%)),
+    url("./assets/LGUPamplona.jpg") center / cover no-repeat;
+}
 .login-brand-panel {
   background: var(--side);
   color: var(--side-ink);

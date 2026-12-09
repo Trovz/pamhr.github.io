@@ -10,7 +10,7 @@ export default function PendingLeavePanel({ leaves, onViewAll, onReview }) {
       onClick={onViewAll}
       type="button"
     >
-      View all
+      View All
     </Button>
   );
 

@@ -10,7 +10,7 @@ export default function RecentActivityPanel({ activities, onViewAll }) {
       onClick={onViewAll}
       type="button"
     >
-      Audit log
+      Audit Log
     </Button>
   );
 

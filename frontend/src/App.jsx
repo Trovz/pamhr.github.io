@@ -1356,15 +1356,16 @@ export default function App() {
             { label: 'Hazard Pay (RHU)', value: fm(selected.hazard) },
             { label: 'Other allowances', value: fm(selected.other) },
             { label: 'Gross pay', value: fm(selected.gross), className: 'font-bold' },
-            { label: `Absent deduction (${selected.daysAbsent} days)`, value: `−${fm(selected.absentDed)}`, className: 'text-red-600' },
-            { label: `Late deduction (${(selected.lateDays ?? 0).toFixed(3)} day)`, value: `−${fm(selected.lateDed ?? 0)}`, className: 'text-red-600' },
-            ...selected.items.map(item => ({ label: item.name, value: `−${fm(item.amount)}`, className: 'text-red-600' })),
+            { label: `Absent deduction (${selected.daysAbsent} days)`, value: `−${fm(selected.absentDed)}`, valueClassName: 'text-red-600' },
+            { label: `Late deduction (${(selected.lateDays ?? 0).toFixed(3)} day)`, value: `−${fm(selected.lateDed ?? 0)}`, valueClassName: 'text-red-600' },
+            ...selected.items.map(item => ({ label: item.name, value: `−${fm(item.amount)}`, valueClassName: 'text-red-600' })),
             {
                 label: 'Total Deductions',
                 value: `−${fm(selected.absentDed + (selected.lateDed ?? 0) + (selected.otherDed ?? selected.items.reduce((sum, item) => sum + item.amount, 0)))}`,
-                className: 'font-bold text-red-600',
+                className: 'font-bold',
+                valueClassName: 'text-red-600',
             },
-            { label: 'Net-Take-Home Pay', value: fm(selected.net), className: 'font-bold text-emerald-700' },
+            { label: 'Net-Take-Home Pay', value: fm(selected.net), className: 'font-bold', valueClassName: 'text-emerald-700' },
             { label: 'Processed by', value: `${selected.processedBy} · ${fd(selected.processedOn)}` },
         ] : [];
         const printRows = records.map(r => {
@@ -1390,7 +1391,7 @@ export default function App() {
             <div className="mb-5 grid gap-4 sm:grid-cols-2"><Stat label="Total gross" value={fm0(sum('gross'))} hint={`${records.length} employees`} /><Stat label="Total net pay" value={fm0(sum('net'))} hint="After deductions" /><Stat className="sm:col-span-2" label="Total deductions" value={fm0(sum('absentDed') + sum('lateDed') + sum('otherDed'))} hint="Absences, late, GSIS, PhilHealth, Pag-IBIG, loans"><div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-3 text-sm sm:grid-cols-4 lg:grid-cols-7">{[['Absent', sum('absentDed')], ['Late', sum('lateDed')], ...dedNames.map(n => [n, records.reduce((t, r) => t + dedAmount(r, n), 0)]), ['Loans', records.reduce((t, r) => t + loanAmount(r), 0)]].map(([label, value]) => <div key={label}><div className="text-xs text-muted">{label}</div><b className="tabular-nums">{value ? `−${fm(value)}` : '—'}</b></div>)}<div><div className="text-xs text-muted">Hazard (in gross)</div><b className="tabular-nums">{fm(sum('hazard'))}</b></div></div></Stat></div>
             <div id="payroll-register" className="grid gap-5 2xl:grid-cols-[minmax(0,1.8fr)_minmax(340px,1fr)]"><Card><CardTitle>Payroll Register</CardTitle>{records.length ? <Table columns={['sticky left-0 z-10', ...Array(dedNames.length + 8).fill('text-right')]} headers={['Employee', 'Basic pay', 'Hazard pay', 'Allowances', 'Gross', 'Absent deduction', 'Late deduction', ...dedNames, 'Loans', 'Net pay', 'Status']}>{records.map(r => tableRow(<>{cell(empName(r.empId), 'sticky left-0 z-10 min-w-[180px] whitespace-nowrap bg-card group-hover:bg-row-hover')}{cell(fm(r.basic), numCell)}{cell(r.hazard ? fm(r.hazard) : '—', numCell)}{cell(fm(r.other), numCell)}{cell(fm(r.gross), numCell)}{cell(r.absentDed ? `−${fm(r.absentDed)}` : '0.00', numCell)}{cell(r.lateDed ? `−${fm(r.lateDed)}` : '0.00', numCell)}{dedNames.map(n => <Fragment key={n}>{cell(dedAmount(r, n) ? `−${fm(dedAmount(r, n))}` : '—', numCell)}</Fragment>)}{cell(loanAmount(r) ? `−${fm(loanAmount(r))}` : '—', numCell)}{cell(<b>{fm(r.net)}</b>, numCell)}{cell(<Badge>{r.status}</Badge>)}</>, r.id, () => setPayrollId(r.id)))}</Table> : <Empty>No payroll records for this period yet. Process payroll to compute Active Employees.</Empty>}</Card>
                 {selected ? <Card><CardTitle action={admins ? <Button size="small" onClick={() => confirm('deletePayroll', selected.id)}>Remove</Button> : undefined}>Payslip · {ename(selectedEmployee)}</CardTitle>
-                    {payslipRows.map(({ label, value, className = '' }, i) => <div className={classes('flex justify-between gap-3 border-t border-line px-5 py-3 text-sm', className)} key={i}><span>{label}</span><b>{value}</b></div>)}
+                    {payslipRows.map(({ label, value, className = '', valueClassName = '' }, i) => <div className={classes('flex justify-between gap-3 border-t border-line px-5 py-3 text-sm', className)} key={i}><span>{label}</span><b className={valueClassName}>{value}</b></div>)}
                 </Card> : <Card><Empty>Select a payroll record to see its payslip.</Empty></Card>}
             </div>
             {printSheet}

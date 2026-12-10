@@ -26,6 +26,7 @@ export function isDB(value) {
     const leaveIds = new Set(data.leaves.map(leave => leave.id));
     const userIds = new Set(users.map(user => user.id));
     return users.every(user => typeof user.id === 'number' && typeof user.username === 'string' && ['Administrator', 'HR Staff'].includes(String(user.role)))
+        && data.dtr.every(record => record.days === undefined || Array.isArray(record.days))
         && employees.every(employee => typeof employee.id === 'number' && typeof employee.no === 'string' && typeof employee.first === 'string' && typeof employee.last === 'string' && ['Active', 'Inactive'].includes(String(employee.status)))
         && salaryGrades.every(grade => typeof grade.id === 'number' && typeof grade.grade === 'number' && typeof grade.step === 'number' && typeof grade.rate === 'number')
         && leaveTypes.every(type => typeof type.id === 'number' && typeof type.name === 'string')
@@ -51,6 +52,7 @@ const money0 = new Intl.NumberFormat('en-US');
 const dateLong = new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
 const dateShort = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 const dateShortYear = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const weekdayShort = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 export const fm = (n) => (n < 0 ? '−' : '') + '₱' + money2.format(Math.abs(n));
 export const fm0 = (n) => '₱' + money0.format(Math.round(n));
 export const D = (s) => new Date(s + 'T00:00:00');
@@ -185,7 +187,7 @@ export function seed() {
     db.dtr = [];
     const addDtr = (empId, periodId, absent = 0, lateMin = 0) => {
         const p = periodById(periodId);
-        db.dtr.push({ id: db.dtr.length + 1, empId, periodId, present: workdays(db, p.start, p.end) - absent, absent, lateMin });
+        db.dtr.push({ id: db.dtr.length + 1, empId, periodId, present: workdays(db, p.start, p.end) - absent, absent, lateMin, days: [] });
     };
     db.employees.filter((e) => e.status === 'Active').forEach((e) => addDtr(e.id, '2026-10-a', e.id === 3 ? 1 : 0, e.id === 2 ? 9 : e.id === 5 ? 25 : 0));
     addDtr(3, '2026-10-b', 1, 14);
@@ -229,6 +231,70 @@ export function periodForDate(date) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || ''));
     return m ? periodById(`${m[1]}-${m[2]}-${+m[3] <= 15 ? 'a' : 'b'}`) : undefined;
 }
+export function dtrCalendar(db, period) {
+    const dates = [];
+    for (let date = D(period.start); date <= D(period.end); date.setDate(date.getDate() + 1)) {
+        const dateString = iso(date), holiday = db.holidays.find(item => item.date === dateString);
+        const weekend = date.getDay() === 0 || date.getDay() === 6;
+        dates.push({
+            date: dateString,
+            weekday: weekdayShort.format(date),
+            kind: holiday ? 'Holiday' : weekend ? 'Rest day' : 'Workday',
+            holidayName: holiday?.name || '',
+        });
+    }
+    return dates;
+}
+export function summarizeDtrDays(db, employee, period, days) {
+    if (!employee || !period || !Array.isArray(days))
+        return { error: 'Choose a valid employee and pay period.' };
+    const workDates = dtrCalendar(db, period).filter(day => day.kind === 'Workday').map(day => day.date);
+    if (days.length !== workDates.length)
+        return { error: 'Enter a status for every scheduled workday in this period.' };
+    const entries = new Map();
+    for (const day of days) {
+        if (entries.has(day.date))
+            return { error: 'A workday is listed more than once.' };
+        entries.set(day.date, day);
+    }
+    if (workDates.some(date => !entries.has(date)) || [...entries.keys()].some(date => !workDates.includes(date)))
+        return { error: 'Daily entries must match the workdays in this pay period.' };
+    const schedule = db.schedules.find(item => item.id === employee.schedId) || db.schedules[0];
+    if (!schedule)
+        return { error: 'Assign a work schedule before recording daily time.' };
+    const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    const normalized = [];
+    let present = 0, absent = 0, lateMin = 0;
+    for (const date of workDates) {
+        const day = entries.get(date), status = String(day.status || '');
+        if (!['Present', 'Absent', 'Leave'].includes(status))
+            return { error: `Choose Present, Absent, or approved Leave for ${fd(date)}.` };
+        if (status === 'Leave') {
+            const approvedLeave = db.leaves.some(leave => leave.empId === employee.id
+                && leave.status === 'Approved' && leave.start <= date && leave.end >= date);
+            if (!approvedLeave)
+                return { error: `${fd(date)} can be marked Leave only when an approved leave covers that date.` };
+            normalized.push({ date, status, amIn: '', amOut: '', pmIn: '', pmOut: '' });
+            continue;
+        }
+        if (status === 'Absent') {
+            absent++;
+            normalized.push({ date, status, amIn: '', amOut: '', pmIn: '', pmOut: '' });
+            continue;
+        }
+        const times = [day.amIn, day.amOut, day.pmIn, day.pmOut].map(value => String(value || ''));
+        if (times.some(value => !timePattern.test(value)))
+            return { error: `Enter all four AM/PM times for ${fd(date)}.` };
+        const [amIn, amOut, pmIn, pmOut] = times;
+        if (!(mins(amIn) < mins(amOut) && mins(amOut) <= mins(pmIn) && mins(pmIn) < mins(pmOut)))
+            return { error: `Check the AM/PM time order for ${fd(date)}.` };
+        present++;
+        lateMin += Math.max(0, mins(amIn) - mins(schedule.amIn))
+            + Math.max(0, mins(pmIn) - mins(schedule.pmIn));
+        normalized.push({ date, status, amIn, amOut, pmIn, pmOut });
+    }
+    return { days: normalized, present, absent, lateMin };
+}
 export const calcLateDeduction = (monthly, lateDays) => r2(lateDays * monthly / 22);
 export const currentPeriodId = (asOf = todayISO()) => periodForDate(asOf).id;
 export function calcPay(db, e, p) {
@@ -254,7 +320,17 @@ export function createPayroll(db, e, p, by) {
 
 export function missingDtrEmployees(db, periodId) {
     return db.employees.filter(employee => employee.status === 'Active'
-        && !db.dtr.some(record => record.empId === employee.id && record.periodId === periodId));
+        && !dtrRecordComplete(db, employee.id, periodId));
+}
+export function dtrRecordComplete(db, employeeId, periodId) {
+    const record = db.dtr.find(item => item.empId === employeeId && item.periodId === periodId);
+    if (!record)
+        return false;
+    if (db.periodStatus[periodId] === 'Finalized')
+        return true;
+    const period = periodById(periodId);
+    return Boolean(period && Array.isArray(record.days)
+        && record.days.length === workdays(db, period.start, period.end));
 }
 
 // Keeps one employee's payroll in step with their DTR for a pay period.
@@ -269,7 +345,7 @@ export function payrollSyncPlan(db, empId, periodId) {
     const existing = db.payroll.find(r => r.empId === empId && r.periodId === periodId);
     if (existing && existing.status === 'Finalized')
         return { action: null };
-    const hasDtr = db.dtr.some(d => d.empId === empId && d.periodId === periodId);
+    const hasDtr = dtrRecordComplete(db, empId, periodId);
     if (!hasDtr)
         return existing ? { action: 'remove', id: existing.id } : { action: null };
     if (existing)
@@ -317,29 +393,56 @@ export function cscLateDays(totalMinutes) {
 export function dtrStatus(record) {
     if (!record)
         return 'Not recorded';
+    if (record.days?.length && record.present === 0 && record.absent === 0 && record.days.every(day => day.status === 'Leave'))
+        return 'On Leave';
     return record.absent > 0 ? 'Absent' : record.lateMin > 0 ? 'Late' : 'Present';
 }
 export function migrateDtr(db) {
     db.payroll = db.payroll.map(r => ({ lateMin: 0, lateDays: 0, lateDed: 0, ...r }));
     if (!db.dtr.some(d => d.date !== undefined))
         return db;
-    const schedule = db.schedules[0], late = (d) => (d.amIn ? Math.max(0, mins(d.amIn) - mins(schedule.amIn)) : 0) + (d.pmIn ? Math.max(0, mins(d.pmIn) - mins(schedule.pmIn)) : 0);
     const groups = new Map();
     db.dtr.filter(d => d.date !== undefined).forEach(d => {
         const period = periodForDate(d.date);
         if (!period)
             return;
-        const key = `${d.empId}|${period.id}`, g = groups.get(key) || { empId: d.empId, periodId: period.id, present: 0, absent: 0, lateMin: 0 };
+        const calendarDay = dtrCalendar(db, period).find(day => day.date === d.date);
+        if (!calendarDay || calendarDay.kind !== 'Workday')
+            return;
+        const key = `${d.empId}|${period.id}`, g = groups.get(key) || { empId: d.empId, periodId: period.id, present: 0, absent: 0, lateMin: 0, days: [] };
+        const status = d.absent ? 'Absent' : 'Present';
+        const day = {
+            date: d.date,
+            status,
+            amIn: d.amIn || '',
+            amOut: d.amOut || '',
+            pmIn: d.pmIn || '',
+            pmOut: d.pmOut || '',
+        };
+        g.days.push(day);
         if (d.absent)
             g.absent++;
         else {
             g.present++;
-            g.lateMin += late(d);
+            const employee = db.employees.find(item => item.id === d.empId);
+            const schedule = db.schedules.find(item => item.id === employee?.schedId) || db.schedules[0];
+            if (schedule)
+                g.lateMin += Math.max(0, mins(day.amIn) - mins(schedule.amIn))
+                    + Math.max(0, mins(day.pmIn) - mins(schedule.pmIn));
         }
         groups.set(key, g);
     });
     const kept = db.dtr.filter(d => d.date === undefined && d.periodId !== undefined);
-    db.dtr = [...kept, ...groups.values()].map((d, i) => ({ ...d, id: i + 1 }));
+    const migrated = [...groups.values()].map(group => {
+        const period = periodById(group.periodId), employee = db.employees.find(item => item.id === group.empId);
+        const summary = summarizeDtrDays(db, employee, period, group.days);
+        if (summary.error)
+            group.days = [];
+        else
+            Object.assign(group, summary);
+        return group;
+    });
+    db.dtr = [...kept, ...migrated].map((d, i) => ({ ...d, id: i + 1 }));
     return db;
 }
 export function holidayLocked(db, date) {
@@ -353,6 +456,18 @@ export function resyncDtrForDate(db, date) {
     const total = workdays(db, p.start, p.end);
     let changed = 0;
     db.dtr.filter(r => r.periodId === p.id).forEach(r => {
+        if (Array.isArray(r.days) && r.days.length) {
+            const employee = db.employees.find(item => item.id === r.empId);
+            const days = r.days.filter(day => day.date !== date);
+            const summary = summarizeDtrDays(db, employee, p, days);
+            if (!summary.error) {
+                if (r.present !== summary.present || r.absent !== summary.absent || r.lateMin !== summary.lateMin || r.days.length !== summary.days.length) {
+                    Object.assign(r, summary);
+                    changed++;
+                }
+                return;
+            }
+        }
         const present = Math.max(0, total - r.absent);
         if (present !== r.present) {
             r.present = present;
@@ -375,7 +490,8 @@ export function reportHeadcount(db) {
 export function reportAttendance(db, periodId) {
     const rows = deptGroups(db).map(g => {
         const es = db.employees.filter(e => e.status === 'Active' && inDept(db, e, g)), recs = db.dtr.filter(d => d.periodId === periodId && es.some(e => e.id === d.empId));
-        return { dept: g.name, employees: es.length, recorded: recs.length, present: recs.reduce((n, d) => n + d.present, 0), absent: recs.reduce((n, d) => n + d.absent, 0), lateMin: recs.reduce((n, d) => n + d.lateMin, 0) };
+        const recorded = recs.filter(record => dtrRecordComplete(db, record.empId, periodId)).length;
+        return { dept: g.name, employees: es.length, recorded, present: recs.reduce((n, d) => n + d.present, 0), absent: recs.reduce((n, d) => n + d.absent, 0), lateMin: recs.reduce((n, d) => n + d.lateMin, 0) };
     }).filter(r => r.employees > 0);
     const sum = (k) => rows.reduce((n, r) => n + r[k], 0);
     return { rows, totals: { employees: sum('employees'), recorded: sum('recorded'), present: sum('present'), absent: sum('absent'), lateMin: sum('lateMin') } };

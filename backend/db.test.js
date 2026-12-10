@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { dbSettings, rows } from './db.js';
+import { dbSettings, fromDb, rows, toDb } from './db.js';
 
 describe('PostgreSQL query compatibility', () => {
+    it('round-trips JSON DTR day details', () => {
+        const days = [{ date: '2026-11-03', status: 'Present', amIn: '08:05' }];
+        const stored = toDb('dtr', { days });
+
+        expect(stored.days).toBe(JSON.stringify(days));
+        expect(fromDb('dtr', { days: stored.days }).days).toEqual(days);
+    });
+
     it('requires a PostgreSQL connection URI', () => {
         expect(() => dbSettings({})).toThrow('DATABASE_URL must be set');
         expect(() => dbSettings({ DATABASE_URL: 'mysql://localhost/pamhr' })).toThrow('postgres:// or postgresql://');

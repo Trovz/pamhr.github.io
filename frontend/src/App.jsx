@@ -24,7 +24,7 @@ import {
 } from './components/ui/table';
 import { Tabs as ShadTabs, TabsList, TabsTrigger } from './components/ui/tabs';
 import { Textarea } from './components/ui/textarea';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, calcLateDeduction, cscLateDays, compareEmployeesByLastName, dtrStatus, DOC_TYPES, ename, employeeMayUseLeaveType, fd, fm, fm0, fdr, ini, calcLeaveAccrual, isAnnualLeaveType, isPermanentEmployee, NAV, nid, periodById, periods, currentPeriodId, r2, resetIneligibleAnnualLeaveCredits, sgName, sortEmployeesByLastName, todayISO, workdays, } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, dtrRecordComplete, calcLateDeduction, cscLateDays, compareEmployeesByLastName, dtrCalendar, dtrStatus, DOC_TYPES, ename, employeeMayUseLeaveType, fd, fm, fm0, fdr, ini, calcLeaveAccrual, isAnnualLeaveType, isPermanentEmployee, NAV, nid, periodById, periods, currentPeriodId, r2, resetIneligibleAnnualLeaveCredits, sgName, sortEmployeesByLastName, summarizeDtrDays, todayISO, workdays, } from './domain';
 import { diffAppState, loadAppState, saveAppChanges, updateAppUserRole, supabase } from './data/supabase';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -687,25 +687,35 @@ export default function App() {
             return;
         }
         if (type === 'dtr') {
-            const period = periodById(f.periodId), present = Math.floor(+f.present), absent = Math.floor(+f.absent);
-            const lateMin = Math.floor(+f.lateHours || 0) * 60 + Math.floor(+f.lateMinutes || 0);
-            if (!period || [present, absent, lateMin].some(n => !Number.isFinite(n) || n < 0))
-                return notify('Check the entries', 'Days and late time cannot be blank or negative.', true);
+            const period = periodById(f.periodId), dtrEmployee = employee(f.empId);
+            if (!period || !dtrEmployee)
+                return notify('Check the entries', 'Choose a valid employee and pay period.', true);
+            if (period.end > todayISO())
+                return notify('Period still in progress', `Submit the DTR after ${fd(period.end)}, when all dates in ${period.label} have elapsed.`, true);
+            const days = dtrCalendar(db, period).filter(day => day.kind === 'Workday').map(({ date }) => ({
+                date,
+                status: String(f[`status_${date}`] || ''),
+                amIn: String(f[`amIn_${date}`] || ''),
+                amOut: String(f[`amOut_${date}`] || ''),
+                pmIn: String(f[`pmIn_${date}`] || ''),
+                pmOut: String(f[`pmOut_${date}`] || ''),
+            }));
+            const summary = summarizeDtrDays(db, dtrEmployee, period, days);
+            if (summary.error)
+                return notify('Check daily DTR entries', summary.error, true);
+            const { days: normalizedDays, present, absent, lateMin } = summary;
             const touched = [f.periodId, id ? db.dtr.find(d => d.id === id)?.periodId : null];
             if (touched.some(pid => pid && db.periodStatus[pid] === 'Finalized'))
                 return notify('Period is finalized', 'DTR records cannot be added or changed after payroll is finalized.', true);
-            const workingDays = workdays(db, period.start, period.end);
-            if (present + absent > workingDays)
-                return notify('Check the days', `Days present plus days absent cannot be more than the ${workingDays} working days in this period.`, true);
             if (!id && db.dtr.some(d => d.empId == f.empId && d.periodId === f.periodId))
                 return notify('Record already exists', 'This employee already has a DTR for that period. Use Edit to change it.', true);
             const apply = (copy) => {
                 if (id) {
-                    Object.assign(copy.dtr.find(d => d.id === id), { present, absent, lateMin });
+                    Object.assign(copy.dtr.find(d => d.id === id), { present, absent, lateMin, days: normalizedDays });
                     log(copy, 'Updated DTR record', 'DTR', `${empName(+f.empId)} ${period.label}`);
                 }
                 else {
-                    copy.dtr.push({ id: nid(copy.dtr), empId: +f.empId, periodId: f.periodId, present, absent, lateMin });
+                    copy.dtr.push({ id: nid(copy.dtr), empId: +f.empId, periodId: f.periodId, present, absent, lateMin, days: normalizedDays });
                     log(copy, 'Added DTR record', 'DTR', `${empName(+f.empId)} ${period.label}`);
                 }
                 const change = syncPayrollForDtr(copy, +f.empId, f.periodId, activeUser.username);
@@ -727,8 +737,8 @@ export default function App() {
                 return notify('Payroll record already exists', 'No duplicate was added. Review the existing record for this period.', true);
             if (db.periodStatus[f.periodId] === 'Finalized')
                 return notify('Period is finalized', 'Records cannot be added to a finalized period.', true);
-            if (!db.dtr.some(record => record.empId == f.empId && record.periodId === f.periodId))
-                return notify('DTR required', 'Add this employee’s DTR for the selected period before creating payroll.', true);
+            if (!dtrRecordComplete(db, +f.empId, f.periodId))
+                return notify('Daily DTR required', 'Complete all daily DTR entries for this employee and period before creating payroll.', true);
             const emp = employee(f.empId), period = periodById(f.periodId), nextPayrollId = nid(db.payroll);
             update(copy => { createPayroll(copy, emp, period, activeUser.username); log(copy, 'Added payroll record', 'Payroll', ename(emp)); });
             setPayPeriod(f.periodId);
@@ -940,7 +950,7 @@ export default function App() {
                 return notify('Period is finalized', 'Open a different period to process.', true);
             const missingDtr = missingDtrEmployees(db, p.id);
             if (missingDtr.length)
-                return notify('DTR incomplete', `${missingDtr.length} active employee(s) still need a DTR for ${p.label}. Complete all DTR records before processing payroll.`, true);
+                return notify('DTR incomplete', `${missingDtr.length} active employee(s) still need complete daily DTR details for ${p.label}.`, true);
             const todo = employees.filter(e => e.status === 'Active' && !db.payroll.some(r => r.empId === e.id && r.periodId === p.id));
             if (!todo.length)
                 return notify('Nothing to process', 'Every active employee already has a record for this period.', true);
@@ -954,11 +964,11 @@ export default function App() {
             const p = periodById(payPeriod), rows = db.payroll.filter(r => r.periodId === p.id);
             const missingDtr = missingDtrEmployees(db, p.id);
             if (missingDtr.length)
-                return notify('DTR incomplete', `${missingDtr.length} active employee(s) still need a DTR. Complete all DTR records before finalizing payroll.`, true);
+                return notify('DTR incomplete', `${missingDtr.length} active employee(s) still need complete daily DTR details before payroll can be finalized.`, true);
             const missingPayroll = employees.filter(e => e.status === 'Active'
                 && !rows.some(r => r.empId === e.id));
-            if (missingPayroll.length || rows.some(r => !db.dtr.some(d => d.empId === r.empId && d.periodId === p.id)))
-                return notify('Payroll incomplete', 'Every active employee must have a payroll record linked to DTR before finalization.', true);
+            if (missingPayroll.length || rows.some(r => !dtrRecordComplete(db, r.empId, p.id)))
+                return notify('Payroll incomplete', 'Every active employee needs a payroll record, and each payroll record must have complete daily DTR details before finalization.', true);
             if (!rows.length)
                 return notify('No records', 'Process payroll before finalizing.', true);
             update(copy => { copy.payroll.filter(r => r.periodId === p.id).forEach(r => r.status = 'Finalized'); copy.periodStatus[p.id] = 'Finalized'; log(copy, 'Finalized payroll', 'PayrollPeriod', p.label); });
@@ -996,7 +1006,8 @@ export default function App() {
     const rowActions = (...children) => <div className="flex items-center gap-1.5">{children.map((child, i) => <span key={i}>{child}</span>)}</div>;
     const dashboard = () => {
         const active = employees.filter(e => e.status === 'Active').length, pending = db.leaves.filter(l => l.status === 'Pending');
-        const periodDtr = db.dtr.filter(d => d.periodId === payPeriod && employees.some(e => e.id === d.empId && e.status === 'Active'));
+        const periodDtr = db.dtr.filter(d => d.periodId === payPeriod && employees.some(e => e.id === d.empId && e.status === 'Active')
+            && dtrRecordComplete(db, d.empId, d.periodId));
         const statusCounts = { Present: 0, Late: 0, Absent: 0 };
         periodDtr.forEach(d => { statusCounts[dtrStatus(d)]++; });
         const period = periodById(payPeriod), payroll = db.payroll.filter(r => r.periodId === payPeriod);
@@ -1113,18 +1124,29 @@ export default function App() {
         const period = periodById(dtrPeriod) || periods()[0], workingDays = workdays(db, period.start, period.end);
         const rows = employees.filter(e => e.status === 'Active').map(e => ({ e, record: db.dtr.find(d => d.empId === e.id && d.periodId === period.id) }));
         const recorded = rows.filter(r => r.record), absentTotal = recorded.reduce((n, r) => n + r.record.absent, 0), lateTotal = recorded.reduce((n, r) => n + r.record.lateMin, 0);
+        const dailyComplete = recorded.filter(r => (r.record.days || []).length === workingDays).length;
+        const summaryOnly = recorded.length - dailyComplete;
+        const payrollMissing = missingDtrEmployees(db, period.id).length;
         const lateText = (m) => m ? `${Math.floor(m / 60)} h ${m % 60} m` : '—';
-        return <><PageTop title="Daily time record" subtitle="Final days per pay period from the employee’s submitted DTR" actions={<Button tone="primary" onClick={() => open('dtr')}>Add Record</Button>} />
+        const periodOpen = period.end > todayISO();
+        const periodLocked = db.periodStatus[period.id] === 'Finalized';
+        const disableActions = periodOpen || periodLocked;
+        return <><PageTop title="Daily time record" subtitle="Enter employees’ daily time entries after each 15-day period" actions={<Button tone="primary" disabled={disableActions} onClick={() => open('dtr')}>Add DTR</Button>} />
             <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2"><Select className="sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setDtrPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /><span className="text-sm text-muted">Working Days: <b className="text-ink">{workingDays}</b></span></div>
-            <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="DTR Recorded" value={`${recorded.length} of ${rows.length}`} hint="Active employees" /><Stat label="Days absent" value={absentTotal} hint="Deducted in payroll" /><Stat label="Late" value={lateText(lateTotal)} hint="Deducted using the CSC table" /><Stat label="Not Recorded" value={rows.length - recorded.length} hint="Needed before processing payroll" /></div>
-            <Card><Table headers={['Employee', 'Days Present', 'Days Absent', 'Late', 'Late (days)', 'Status', 'Action']}>{rows.map(({ e, record }) => tableRow(<>{cell(empName(e.id), 'min-w-[180px]')}{cell(record ? record.present : '—')}{cell(record ? record.absent : '—')}{cell(record ? lateText(record.lateMin) : '—')}{cell(record ? cscLateDays(record.lateMin).toFixed(3) : '—')}{cell(<Badge>{dtrStatus(record)}</Badge>)}{cell(record ? rowActions(<Button size="small" onClick={() => open('dtr', record.id)}>Edit</Button>, admins && <Button size="small" onClick={() => confirm('deleteDtr', record.id)}>Remove</Button>) : <Button size="small" onClick={() => open('dtr', undefined, { empId: e.id })}>Add</Button>)}</>, e.id))}</Table></Card>
+            {periodOpen && <div className="mb-5"><Notice>This 15-day period is still in progress. Enter DTRs after {fd(period.end)} so each scheduled workday can be recorded.</Notice></div>}
+            {periodLocked && <div className="mb-5"><Notice kind="warning">This payroll period is finalized. Its DTR records are locked.</Notice></div>}
+            <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-5"><Stat label="Daily details entered" value={`${dailyComplete} of ${recorded.length}`} hint="Summary-only records need conversion" /><Stat label="Summary-only records" value={summaryOnly} hint="No dates or clock times saved" /><Stat label="Days absent" value={absentTotal} hint="Deducted in payroll" /><Stat label="Late" value={lateText(lateTotal)} hint="Deducted using the CSC table" /><Stat label="Missing for payroll" value={payrollMissing} hint="Complete daily DTR before processing" /></div>
+            <Card><Table headers={['Employee', 'Days Present', 'Days Absent', 'Late', 'Late (days)', 'Daily detail', 'Status', 'Action']}>{rows.map(({ e, record }) => {
+                const hasDetails = Boolean(record?.days?.length === workingDays);
+                return tableRow(<>{cell(empName(e.id), 'min-w-[180px]')}{cell(record ? record.present : '—')}{cell(record ? record.absent : '—')}{cell(record ? lateText(record.lateMin) : '—')}{cell(record ? cscLateDays(record.lateMin).toFixed(3) : '—')}{cell(record ? hasDetails ? `${record.days.length} workdays` : 'Summary only' : '—')}{cell(<Badge>{dtrStatus(record)}</Badge>)}{cell(record ? rowActions(<Button size="small" disabled={disableActions} onClick={() => open('dtr', record.id)}>Edit DTR</Button>, admins && <Button size="small" disabled={disableActions} onClick={() => confirm('deleteDtr', record.id)}>Remove</Button>) : <Button size="small" disabled={disableActions} onClick={() => open('dtr', undefined, { empId: e.id })}>Enter DTR</Button>)}</>, e.id);
+            })}</Table></Card>
         </>;
     };
     const payrollPage = () => {
         const period = periodById(payPeriod) || periods()[0], records = db.payroll.filter(r => r.periodId === period.id).sort((a, b) => compareEmployeesByLastName(employee(a.empId), employee(b.empId)));
         const missingDtr = missingDtrEmployees(db, period.id);
         const missingPayroll = employees.filter(e => e.status === 'Active' && !records.some(r => r.empId === e.id));
-        const payrollWithoutDtr = records.filter(r => !db.dtr.some(d => d.empId === r.empId && d.periodId === period.id));
+        const payrollWithoutDtr = records.filter(r => !dtrRecordComplete(db, r.empId, period.id));
         const incomplete = missingDtr.length > 0 || missingPayroll.length > 0 || payrollWithoutDtr.length > 0;
         const status = db.periodStatus[period.id] || (records.length ? 'Processing' : 'No records');
         const sum = (k) => records.reduce((s, r) => s + (r[k] ?? 0), 0), selected = records.find(r => r.id === payrollId) || records[0];
@@ -1147,9 +1169,9 @@ export default function App() {
         </div>, document.getElementById('print-root'));
         return <><PageTop title="Payroll" subtitle="Semi-monthly payroll for active employees" actions={<><Button onClick={() => window.print()}>Print</Button><Button onClick={() => doAction('csv')}>Copy as CSV</Button><Button onClick={() => open('payroll')}>Add Record</Button><Button tone="primary" disabled={missingDtr.length > 0} title={missingDtr.length ? 'Complete DTR for all active employees before processing' : undefined} onClick={() => doAction('process')}>Process Payroll</Button><span className="mx-1 hidden w-px self-stretch bg-line lg:block" aria-hidden="true" /><Button disabled={incomplete} title={incomplete ? 'Complete DTR and payroll records for all active employees before finalizing' : undefined} onClick={() => onlyAdmin('finalize payroll') && (records.length ? confirm('finalize') : doAction('finalize'))}>Finalize Period</Button></>} />
             <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2"><Select className="sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setPayPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /><span className="flex items-center gap-2 text-sm text-muted">Status <Badge>{status}</Badge></span></div>
-            {missingDtr.length > 0 && <div className="mb-5"><Notice kind="warning">{missingDtr.length} active employee(s) are missing DTR for this period. Complete all DTR records before processing or finalizing payroll.</Notice></div>}
+            {missingDtr.length > 0 && <div className="mb-5"><Notice kind="warning">{missingDtr.length} active employee(s) are missing a complete daily DTR for this period. Complete all daily entries before processing or finalizing payroll.</Notice></div>}
             {missingDtr.length === 0 && missingPayroll.length > 0 && <div className="mb-5"><Notice kind="info">{missingPayroll.length} active employee(s) do not have a payroll draft yet. Process payroll to generate the missing drafts for review.</Notice></div>}
-            {payrollWithoutDtr.length > 0 && <div className="mb-5"><Notice kind="error">{payrollWithoutDtr.length} payroll record(s) have no matching DTR and must be corrected before finalization.</Notice></div>}
+            {payrollWithoutDtr.length > 0 && <div className="mb-5"><Notice kind="error">{payrollWithoutDtr.length} payroll record(s) are missing complete daily DTR details and must be corrected before finalization.</Notice></div>}
             <div className="mb-5 grid gap-4 sm:grid-cols-2"><Stat label="Total gross" value={fm0(sum('gross'))} hint={`${records.length} employees`} /><Stat label="Total net pay" value={fm0(sum('net'))} hint="After deductions" /><Stat className="sm:col-span-2" label="Total deductions" value={fm0(sum('absentDed') + sum('lateDed') + sum('otherDed'))} hint="Absences, late, GSIS, PhilHealth, Pag-IBIG, loans"><div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-3 text-sm sm:grid-cols-4 lg:grid-cols-7">{[['Absent', sum('absentDed')], ['Late', sum('lateDed')], ...dedNames.map(n => [n, records.reduce((t, r) => t + dedAmount(r, n), 0)]), ['Loans', records.reduce((t, r) => t + loanAmount(r), 0)]].map(([label, value]) => <div key={label}><div className="text-xs text-muted">{label}</div><b className="tabular-nums">{value ? `−${fm(value)}` : '—'}</b></div>)}<div><div className="text-xs text-muted">Hazard (in gross)</div><b className="tabular-nums">{fm(sum('hazard'))}</b></div></div></Stat></div>
             <div className="grid gap-5 2xl:grid-cols-[minmax(0,1.8fr)_minmax(340px,1fr)]"><Card><CardTitle>Payroll Register</CardTitle>{records.length ? <Table columns={['sticky left-0 z-10', ...Array(dedNames.length + 8).fill('text-right')]} headers={['Employee', 'Basic pay', 'Hazard pay', 'Allowances', 'Gross', 'Absent deduction', 'Late deduction', ...dedNames, 'Loans', 'Net pay', 'Status']}>{records.map(r => tableRow(<>{cell(empName(r.empId), 'sticky left-0 z-10 min-w-[180px] whitespace-nowrap bg-card group-hover:bg-row-hover')}{cell(fm(r.basic), numCell)}{cell(r.hazard ? fm(r.hazard) : '—', numCell)}{cell(fm(r.other), numCell)}{cell(fm(r.gross), numCell)}{cell(r.absentDed ? `−${fm(r.absentDed)}` : '0.00', numCell)}{cell(r.lateDed ? `−${fm(r.lateDed)}` : '0.00', numCell)}{dedNames.map(n => <Fragment key={n}>{cell(dedAmount(r, n) ? `−${fm(dedAmount(r, n))}` : '—', numCell)}</Fragment>)}{cell(loanAmount(r) ? `−${fm(loanAmount(r))}` : '—', numCell)}{cell(<b>{fm(r.net)}</b>, numCell)}{cell(<Badge>{r.status}</Badge>)}</>, r.id, () => setPayrollId(r.id)))}</Table> : <Empty>No payroll records for this period yet. Process payroll to compute Active Employees.</Empty>}</Card>
                 {selected ? <Card><CardTitle action={admins ? <Button size="small" onClick={() => confirm('deletePayroll', selected.id)}>Remove</Button> : undefined}>Payslip · {ename(selectedEmployee)}</CardTitle>
@@ -1284,7 +1306,7 @@ export default function App() {
             return null;
         if (modal.type === 'confirm') {
             const titleMap = { deleteEmployee: 'Delete employee?', deleteLeave: 'Remove leave request?', deleteDtr: 'Remove DTR record?', deletePayroll: 'Remove payroll record?', finalize: 'Finalize this pay period?', logout: 'Sign out?' };
-            const warning = { deleteEmployee: 'This permanently removes the employee and their 201 file, leave, DTR and payroll records. This action cannot be undone.', deleteLeave: 'This permanently removes the leave request. Approved leave credits are returned.', deleteDtr: 'This permanently removes the days and late time for this pay period. Payroll deductions may change.', deletePayroll: 'This permanently removes the payroll record and payslip for this period.', finalize: `Finalizing ${periodById(payPeriod).label} locks its payroll. Records can no longer be added, processed or removed for this period.`, logout: 'You will need to sign in again to continue using the system.' };
+            const warning = { deleteEmployee: 'This permanently removes the employee and their 201 file, leave, DTR and payroll records. This action cannot be undone.', deleteLeave: 'This permanently removes the leave request. Approved leave credits are returned.', deleteDtr: 'This permanently removes the daily entries and period totals. Payroll deductions may change.', deletePayroll: 'This permanently removes the payroll record and payslip for this period.', finalize: `Finalizing ${periodById(payPeriod).label} locks its payroll. Records can no longer be added, processed or removed for this period.`, logout: 'You will need to sign in again to continue using the system.' };
             const entity = modal.id ? employee(modal.id) : null;
             return <Dialog title={titleMap[modal.extra] || 'Confirm action'} subtitle="Review before continuing." onClose={() => setModal(null)}>
                 {entity && <div className="surface-muted mb-4 rounded p-4"><b>{ename(entity)}</b><div className="mt-1 text-sm text-muted">{entity.no}, {get('positions', entity.posId)?.title}</div></div>}
@@ -1307,10 +1329,24 @@ export default function App() {
             }
         } : type === 'dtr' ? event => {
             const data = new FormData(event.currentTarget);
-            const lateDays = cscLateDays((+data.get('lateHours') || 0) * 60 + (+data.get('lateMinutes') || 0));
+            const period = periodById(String(data.get('periodId') || ''));
             const dtrEmployee = employee(data.get('empId'));
+            if (!period || !dtrEmployee)
+                return setPreview({ kind: 'dtr', error: 'Choose an employee and pay period.' });
+            const days = dtrCalendar(db, period).filter(day => day.kind === 'Workday').map(({ date }) => ({
+                date,
+                status: String(data.get(`status_${date}`) || ''),
+                amIn: String(data.get(`amIn_${date}`) || ''),
+                amOut: String(data.get(`amOut_${date}`) || ''),
+                pmIn: String(data.get(`pmIn_${date}`) || ''),
+                pmOut: String(data.get(`pmOut_${date}`) || ''),
+            }));
+            const summary = summarizeDtrDays(db, dtrEmployee, period, days);
+            if (summary.error)
+                return setPreview({ kind: 'dtr', error: summary.error });
             const monthly = db.salaryGrades.find(salaryGrade => salaryGrade.id === dtrEmployee?.sgId)?.rate ?? 0;
-            setPreview({ kind: 'dtr', lateDays, lateDed: calcLateDeduction(monthly, lateDays), monthly });
+            const lateDays = cscLateDays(summary.lateMin);
+            setPreview({ kind: 'dtr', ...summary, lateDays, lateDed: calcLateDeduction(monthly, lateDays), monthly });
         } : undefined}>
             {children}
             <div className="mt-1 flex justify-end gap-2 border-t border-line pt-4"><Button type="button" onClick={() => setModal(null)}>Cancel</Button><Button type="submit" tone="primary">{submitLabel}</Button></div>
@@ -1387,13 +1423,71 @@ export default function App() {
                 break;
             case 'dtr': {
                 const record = modal.id ? db.dtr.find(d => d.id === modal.id) : null, lateMin = record?.lateMin ?? 0;
-                const initialLateDays = cscLateDays(lateMin);
-                const initialEmployee = employee(record?.empId ?? modal.extra?.empId ?? 3);
-                const initialMonthly = db.salaryGrades.find(salaryGrade => salaryGrade.id === initialEmployee?.sgId)?.rate ?? 0;
-                const dtrPreview = preview?.kind === 'dtr' ? preview : { lateDays: initialLateDays, lateDed: calcLateDeduction(initialMonthly, initialLateDays), monthly: initialMonthly };
+                const period = periodById(record?.periodId ?? dtrPeriod) || periods()[0];
+                const selectedEmployee = employee(record?.empId ?? modal.extra?.empId ?? 3);
+                const calendar = dtrCalendar(db, period);
+                const savedDays = new Map((record?.days || []).map(day => [day.date, day]));
+                const savedSummary = record?.days?.length && selectedEmployee
+                    ? summarizeDtrDays(db, selectedEmployee, period, record.days)
+                    : null;
+                const currentSummary = preview?.kind === 'dtr' ? (preview.days ? preview : null) : savedSummary;
+                const monthly = db.salaryGrades.find(salaryGrade => salaryGrade.id === selectedEmployee?.sgId)?.rate ?? 0;
+                const summaryLateDays = currentSummary && !currentSummary.error ? cscLateDays(currentSummary.lateMin) : cscLateDays(lateMin);
+                const summaryLateDed = calcLateDeduction(monthly, summaryLateDays);
                 title = record ? 'Edit DTR record' : 'Add DTR record';
-                subtitle = 'Enter the final days HR computed from the employee’s submitted DTR.';
-                content = form('dtr', <><div className="grid gap-3 sm:grid-cols-2"><Field label="Employee" required><Select name="empId" options={employeeOptions()} value={record?.empId ?? modal.extra?.empId ?? 3} disabled={!!record} required />{record && <input type="hidden" name="empId" value={record.empId} />}</Field><Field label="Pay period" required><Select name="periodId" options={periods().map(p => [p.id, p.label])} value={record?.periodId ?? dtrPeriod} disabled={!!record} required />{record && <input type="hidden" name="periodId" value={record.periodId} />}</Field></div><div className="grid gap-3 sm:grid-cols-2"><Field label="Days present" required><Input name="present" type="number" min="0" max="16" step="1" defaultValue={record?.present} required /></Field><Field label="Days absent" required><Input name="absent" type="number" min="0" max="16" step="1" defaultValue={record?.absent ?? 0} required /></Field><Field label="Late (hours)"><Input name="lateHours" type="number" min="0" step="1" defaultValue={Math.floor(lateMin / 60)} /></Field><Field label="Late (minutes)"><Input name="lateMinutes" type="number" min="0" step="1" defaultValue={lateMin % 60} /></Field></div><Notice><b>CSC late equivalent:</b> {dtrPreview.lateDays.toFixed(3)} day · <b>Estimated late deduction:</b> {fm(dtrPreview.lateDed)}<div className="mt-1 text-xs">Formula: ({fm(dtrPreview.monthly)} monthly basic salary ÷ 22 working days) × {dtrPreview.lateDays.toFixed(3)} day. Payroll rounds the deduction to two decimal places.</div></Notice><Notice>Late time is converted to a fraction of a day using the CSC table. Undertime is not deducted.</Notice></>, record ? 'Save changes' : 'Add record');
+                subtitle = 'HR enters the employee’s paper DTR for this 15-day period.';
+                content = form('dtr', <>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <Field label="Employee" required>
+                            <Select name="empId" options={employeeOptions()} value={record?.empId ?? modal.extra?.empId ?? 3} disabled={!!record} required />
+                            {record && <input type="hidden" name="empId" value={record.empId} />}
+                        </Field>
+                        <Field label="Pay period" required>
+                            <Input value={period.label} readOnly aria-label="Pay period" />
+                            <input type="hidden" name="periodId" value={period.id} />
+                        </Field>
+                    </div>
+                    {record && !record.days?.length && <Notice kind="warning">This summary-only record currently has {record.present} present days, {record.absent} absent days, and {Math.floor(record.lateMin / 60)} h {record.lateMin % 60} m late. Enter every workday below to replace those totals with dated entries.</Notice>}
+                    <Notice>All dates are shown, including weekends. Rest days and holidays are not counted as workdays. For Present days, enter all four times. Leave is available only for dates covered by an approved leave request.</Notice>
+                    <div className="max-h-[55vh] overflow-auto rounded border border-line">
+                        <Table headers={['Date', 'Day', 'Status', 'AM In', 'AM Out', 'PM In', 'PM Out']}>
+                            {calendar.map(day => {
+                                const saved = savedDays.get(day.date);
+                                const approvedLeave = db.leaves.some(leave => leave.empId === selectedEmployee?.id
+                                    && leave.status === 'Approved' && leave.start <= day.date && leave.end >= day.date);
+                                if (day.kind !== 'Workday') {
+                                    return tableRow(<>
+                                        {cell(fd(day.date), 'whitespace-nowrap')}
+                                        {cell(day.weekday)}
+                                        {cell(<span className="grid gap-1"><Badge>{day.kind}</Badge>{day.holidayName && <small className="text-muted">{day.holidayName}</small>}</span>)}
+                                        {cell('—')}{cell('—')}{cell('—')}{cell('—')}
+                                    </>, day.date);
+                                }
+                                const statusOptions = [['Unselected', 'Choose status'], ['Present', 'Present'], ['Absent', 'Absent']];
+                                if (approvedLeave)
+                                    statusOptions.push(['Leave', 'Approved leave']);
+                                return tableRow(<>
+                                    {cell(fd(day.date), 'whitespace-nowrap')}
+                                    {cell(day.weekday)}
+                                    {cell(<select name={`status_${day.date}`} defaultValue={saved?.status || (approvedLeave ? 'Leave' : 'Unselected')} aria-label={`${fd(day.date)} status`} className="h-9 min-w-[140px] rounded-md border border-input bg-card px-2 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-ring">
+                                        {statusOptions.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                                    </select>)}
+                                    {cell(<Input name={`amIn_${day.date}`} type="time" defaultValue={saved?.amIn || ''} aria-label={`${fd(day.date)} AM In`} className="min-w-[112px]" />)}
+                                    {cell(<Input name={`amOut_${day.date}`} type="time" defaultValue={saved?.amOut || ''} aria-label={`${fd(day.date)} AM Out`} className="min-w-[112px]" />)}
+                                    {cell(<Input name={`pmIn_${day.date}`} type="time" defaultValue={saved?.pmIn || ''} aria-label={`${fd(day.date)} PM In`} className="min-w-[112px]" />)}
+                                    {cell(<Input name={`pmOut_${day.date}`} type="time" defaultValue={saved?.pmOut || ''} aria-label={`${fd(day.date)} PM Out`} className="min-w-[112px]" />)}
+                                </>, day.date);
+                            })}
+                        </Table>
+                    </div>
+                    {currentSummary && !currentSummary.error
+                        ? <Notice><b>Present:</b> {currentSummary.present} · <b>Absent:</b> {currentSummary.absent} · <b>Late:</b> {Math.floor(currentSummary.lateMin / 60)} h {currentSummary.lateMin % 60} m · <b>CSC equivalent:</b> {summaryLateDays.toFixed(3)} day · <b>Estimated deduction:</b> {fm(summaryLateDed)}<div className="mt-1 text-xs">Formula: ({fm(monthly)} monthly basic salary ÷ 22 working days) × {summaryLateDays.toFixed(3)} day.</div></Notice>
+                        : preview?.kind === 'dtr' && preview.error
+                            ? <Notice kind="warning">{preview.error}</Notice>
+                            : <Notice>Complete each workday’s status and time entries to see attendance totals and the estimated late deduction.</Notice>}
+                    {period.end > todayISO() && <Notice kind="warning">Submit this DTR after {fd(period.end)}, when the full 15-day period has elapsed.</Notice>}
+                    <Notice>Late minutes are calculated from AM In and PM In against the employee’s assigned schedule. Only lateness is deducted; undertime is not.</Notice>
+                </>, record ? 'Save DTR' : 'Submit DTR');
                 break;
             }
             case 'payroll':

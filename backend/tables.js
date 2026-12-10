@@ -37,7 +37,7 @@ export const TABLES = {
     leaveApprovals: { cols: {}, perms: {} },
     overtime: { cols: { empId: int(true), date: date(true), hours: real(true), cto: real(), status: oneOf(['Pending', 'Approved', 'Rejected'], false) }, perms: { create: BOTH, update: BOTH, delete: only } },
     holidays: { cols: { date: date(true), name: text(true, 255) }, perms: { create: only, update: only, delete: only } },
-    dtr: { cols: { empId: int(true), periodId: text(true, 20), present: int(true), absent: int(true), lateMin: int() }, perms: { create: BOTH, update: BOTH, delete: BOTH } },
+    dtr: { cols: { empId: int(true), periodId: text(true, 20), present: int(true), absent: int(true), lateMin: int(), days: { t: 'json', req: false } }, perms: { create: BOTH, update: BOTH, delete: BOTH } },
     allowances: { cols: { name: text(true, 255), monthly: real(true) }, perms: { create: only, update: only, delete: only } },
     empAllow: { cols: { empId: int(true), allowId: int(true) }, perms: { create: BOTH, update: BOTH, delete: BOTH } },
     loans: { cols: { empId: int(true), name: text(true, 255), perPeriod: real(true) }, perms: { create: BOTH, update: BOTH, delete: only } },
@@ -56,4 +56,4 @@ export const ALL_COLUMNS = {
 
 export const STATE_ORDER = Object.keys(TABLES);
 export const BOOLEAN_COLUMNS = { employees: ['rhu'] };
-export const JSON_COLUMNS = { payroll: ['items'] };
+export const JSON_COLUMNS = { dtr: ['days'], payroll: ['items'] };

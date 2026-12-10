@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcLateDeduction, calcPay, cscLateDays, compareEmployeesByLastName, dtrStatus, employeeMayUseLeaveType, isDB, isPermanentEmployee, migrateDtr, mins, periodById, periodForDate, currentPeriodId, periods, r2, resetIneligibleAnnualLeaveCredits, seed, sortEmployeesByLastName, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan, missingDtrEmployees } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcLateDeduction, calcPay, cscLateDays, compareEmployeesByLastName, currentPeriodId, dtrCalendar, dtrRecordComplete, dtrStatus, employeeMayUseLeaveType, isDB, isPermanentEmployee, migrateDtr, mins, periodById, periodForDate, periods, r2, resetIneligibleAnnualLeaveCredits, seed, sortEmployeesByLastName, summarizeDtrDays, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan, missingDtrEmployees } from './domain';
 
 const emp = (db, id) => db.employees.find((e) => e.id === id);
+const completeDtrRecord = (db, employee, periodId, id = 1, { absent = 0, lateMin = 0 } = {}) => {
+    const period = periodById(periodId), workDates = dtrCalendar(db, period).filter(day => day.kind === 'Workday');
+    const lateTime = 480 + lateMin;
+    const lateIn = `${String(Math.floor(lateTime / 60)).padStart(2, '0')}:${String(lateTime % 60).padStart(2, '0')}`;
+    const days = workDates.map((day, index) => index < absent
+        ? { date: day.date, status: 'Absent' }
+        : { date: day.date, status: 'Present', amIn: index === absent ? lateIn : '08:00', amOut: '12:00', pmIn: '13:00', pmOut: '17:00' });
+    return { id, empId: employee.id, periodId, ...summarizeDtrDays(db, employee, period, days) };
+};
 
 describe('periods', () => {
   it('starts October 2026 and runs three months past today', () => {
@@ -93,14 +102,7 @@ describe('automatic payroll drafts', () => {
     const period = periodById('2026-10-b');
     const active = db.employees.filter((employee) => employee.status === 'Active');
     active.forEach((employee, index) => {
-      db.dtr.push({
-        id: index + 1,
-        empId: employee.id,
-        periodId: period.id,
-        present: workdays(db, period.start, period.end),
-        absent: 0,
-        lateMin: 0,
-      });
+      db.dtr.push(completeDtrRecord(db, employee, period.id, index + 1));
     });
 
     const created = autoCreatePayrollDrafts(db, '2026-11-16');
@@ -217,6 +219,7 @@ describe('dtrStatus', () => {
         expect(dtrStatus({ absent: 1, lateMin: 10 })).toBe('Absent');
         expect(dtrStatus({ absent: 0, lateMin: 10 })).toBe('Late');
         expect(dtrStatus({ absent: 0, lateMin: 0 })).toBe('Present');
+        expect(dtrStatus({ present: 0, absent: 0, lateMin: 0, days: [{ status: 'Leave' }] })).toBe('On Leave');
     });
 });
 
@@ -247,7 +250,50 @@ describe('late deduction in payroll', () => {
 
     it('never deducts undertime', () => {
         const db = seed();
-        expect(Object.keys(db.dtr[0]).sort()).toEqual(['absent', 'empId', 'id', 'lateMin', 'periodId', 'present']);
+        expect(Object.keys(db.dtr[0]).sort()).toEqual(['absent', 'days', 'empId', 'id', 'lateMin', 'periodId', 'present']);
+    });
+});
+
+describe('daily DTR summaries', () => {
+    it('includes weekends in the calendar but summarizes only scheduled workdays', () => {
+        const db = seed();
+        const period = periodById('2026-11-a');
+        const calendar = dtrCalendar(db, period);
+        const workdaysInPeriod = calendar.filter(day => day.kind === 'Workday');
+        expect(calendar.some(day => day.kind === 'Rest day')).toBe(true);
+
+        const days = workdaysInPeriod.map((day, index) => index === 0
+            ? { date: day.date, status: 'Present', amIn: '08:05', amOut: '12:00', pmIn: '13:10', pmOut: '17:00' }
+            : { date: day.date, status: 'Absent' });
+        const summary = summarizeDtrDays(db, emp(db, 1), period, days);
+
+        expect(summary).toMatchObject({ present: 1, absent: workdaysInPeriod.length - 1, lateMin: 15 });
+        expect(summary.days).toHaveLength(workdaysInPeriod.length);
+    });
+
+    it('requires an approved leave request before a workday can be marked Leave', () => {
+        const db = seed();
+        const period = periodById('2026-11-a');
+        const workdaysInPeriod = dtrCalendar(db, period).filter(day => day.kind === 'Workday');
+        const days = workdaysInPeriod.map((day, index) => ({
+            date: day.date,
+            status: index === 0 ? 'Leave' : 'Absent',
+        }));
+
+        expect(summarizeDtrDays(db, emp(db, 1), period, days).error).toMatch(/approved leave/i);
+        db.leaves.push({ id: 99, empId: 1, status: 'Approved', start: workdaysInPeriod[0].date, end: workdaysInPeriod[0].date });
+        expect(summarizeDtrDays(db, emp(db, 1), period, days)).toMatchObject({ present: 0, absent: workdaysInPeriod.length - 1 });
+    });
+
+    it('rejects invalid time order and missing workday statuses', () => {
+        const db = seed();
+        const period = periodById('2026-11-a');
+        const workdaysInPeriod = dtrCalendar(db, period).filter(day => day.kind === 'Workday');
+        const days = workdaysInPeriod.map(day => ({ date: day.date, status: 'Absent' }));
+        days[0] = { date: days[0].date, status: 'Present', amIn: '08:00', amOut: '07:59', pmIn: '13:00', pmOut: '17:00' };
+        expect(summarizeDtrDays(db, emp(db, 1), period, days).error).toMatch(/time order/i);
+        days[0] = { date: days[0].date, status: 'Unselected' };
+        expect(summarizeDtrDays(db, emp(db, 1), period, days).error).toMatch(/choose present/i);
     });
 });
 
@@ -365,6 +411,24 @@ describe('holidays', () => {
     expect(resyncDtrForDate(db, '2026-10-08')).toBe(1);
     expect(db.dtr[0].present).toBe(before - 1);
   });
+  it('removes a newly declared holiday from saved daily details and recomputes totals', () => {
+    const db = seed();
+    db.holidays = [];
+    db.periodStatus = {};
+    const period = periodById('2026-11-a');
+    const employee = emp(db, 1);
+    const days = dtrCalendar(db, period).filter(day => day.kind === 'Workday').map(day => ({
+      date: day.date, status: 'Present', amIn: '08:00', amOut: '12:00', pmIn: '13:00', pmOut: '17:00',
+    }));
+    const original = summarizeDtrDays(db, employee, period, days);
+    db.dtr = [{ id: 1, empId: employee.id, periodId: period.id, ...original }];
+    const holidayDate = days[0].date;
+    db.holidays.push({ id: 1, date: holidayDate, name: 'Test holiday' });
+
+    expect(resyncDtrForDate(db, holidayDate)).toBe(1);
+    expect(db.dtr[0].days).toHaveLength(days.length - 1);
+    expect(db.dtr[0]).toMatchObject({ present: days.length - 1, absent: 0, lateMin: 0 });
+  });
   it('does not change a weekend date, and never goes below zero', () => {
     const db = base();
     db.holidays.push({ id: 1, date: '2026-10-10', name: 'Saturday' });
@@ -415,7 +479,7 @@ describe('DTR changes reflect in payroll', () => {
 
   it('creates a Processing payroll record when a DTR is added', () => {
     const db = setup(), e = active(db);
-    db.dtr.push({ id: 1, empId: e.id, periodId: '2026-11-a', present: 10, absent: 1, lateMin: 30 });
+    db.dtr.push(completeDtrRecord(db, e, '2026-11-a', 1, { absent: 1, lateMin: 30 }));
     expect(syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.staff', '2026-11-16')).toBe('create');
     const r = db.payroll.find((x) => x.empId === e.id && x.periodId === '2026-11-a');
     expect(r).toMatchObject({ status: 'Processing', daysAbsent: 1, lateMin: 30, processedBy: 'hr.staff', processedOn: '2026-11-16' });
@@ -425,20 +489,26 @@ describe('DTR changes reflect in payroll', () => {
   describe('payroll DTR completeness', () => {
     it('lists active employees missing a DTR for a period', () => {
       const db = seed();
-      db.dtr = [{ id: 1, empId: 1, periodId: '2026-11-a', present: 10, absent: 0, lateMin: 0 }];
+      db.dtr = [completeDtrRecord(db, emp(db, 1), '2026-11-a')];
       db.employees.find(employee => employee.id === 8).status = 'Active';
 
       expect(missingDtrEmployees(db, '2026-11-a').map(employee => employee.id))
         .toEqual(db.employees.filter(employee => employee.status === 'Active' && employee.id !== 1).map(employee => employee.id));
     });
+    it('treats a legacy period summary as incomplete until daily details are entered', () => {
+      const db = seed();
+      db.dtr = [{ id: 1, empId: 1, periodId: '2026-11-a', present: 9, absent: 0, lateMin: 0, days: [] }];
+      expect(dtrRecordComplete(db, 1, '2026-11-a')).toBe(false);
+      expect(missingDtrEmployees(db, '2026-11-a').map(employee => employee.id)).toContain(1);
+    });
   });
 
   it('recalculates the payroll record when the DTR is edited', () => {
     const db = setup(), e = active(db);
-    db.dtr.push({ id: 1, empId: e.id, periodId: '2026-11-a', present: 11, absent: 0, lateMin: 0 });
+    db.dtr.push(completeDtrRecord(db, e, '2026-11-a'));
     syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.staff');
     const before = db.payroll[0].net, id = db.payroll[0].id;
-    Object.assign(db.dtr[0], { present: 9, absent: 2, lateMin: 45 });
+    Object.assign(db.dtr[0], completeDtrRecord(db, e, '2026-11-a', 1, { absent: 2, lateMin: 45 }));
     expect(syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.admin')).toBe('update');
     expect(db.payroll).toHaveLength(1);
     expect(db.payroll[0]).toMatchObject({ id, daysAbsent: 2, lateMin: 45, processedBy: 'hr.admin' });
@@ -447,7 +517,7 @@ describe('DTR changes reflect in payroll', () => {
 
   it('removes the Processing record when the DTR is removed', () => {
     const db = setup(), e = active(db);
-    db.dtr.push({ id: 1, empId: e.id, periodId: '2026-11-a', present: 11, absent: 0, lateMin: 0 });
+    db.dtr.push(completeDtrRecord(db, e, '2026-11-a'));
     syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.staff');
     db.dtr = [];
     expect(syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.staff')).toBe('remove');
@@ -456,7 +526,7 @@ describe('DTR changes reflect in payroll', () => {
 
   it('never touches a finalized period', () => {
     const db = setup(), e = active(db);
-    db.dtr.push({ id: 1, empId: e.id, periodId: '2026-11-a', present: 11, absent: 0, lateMin: 0 });
+    db.dtr.push(completeDtrRecord(db, e, '2026-11-a'));
     db.periodStatus['2026-11-a'] = 'Finalized';
     expect(payrollSyncPlan(db, e.id, '2026-11-a').action).toBeNull();
     expect(syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.staff')).toBeNull();
@@ -466,7 +536,7 @@ describe('DTR changes reflect in payroll', () => {
   it('does not create payroll for an inactive employee', () => {
     const db = setup(), e = active(db);
     e.status = 'Inactive';
-    db.dtr.push({ id: 1, empId: e.id, periodId: '2026-11-a', present: 11, absent: 0, lateMin: 0 });
+    db.dtr.push(completeDtrRecord(db, e, '2026-11-a'));
     expect(syncPayrollForDtr(db, e.id, '2026-11-a', 'hr.staff')).toBeNull();
   });
 });

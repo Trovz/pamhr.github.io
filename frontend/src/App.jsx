@@ -1167,6 +1167,12 @@ export default function App() {
     const rowActions = (...children) => <div className="flex items-center gap-1.5">{children.map((child, i) => <span key={i}>{child}</span>)}</div>;
     const dashboard = () => {
         const active = employees.filter(e => e.status === 'Active').length, pending = db.leaves.filter(l => l.status === 'Pending');
+        const workforceCounts = db.types.map((type, index) => ({
+            id: type.id,
+            label: type.name,
+            count: employees.filter(e => e.status === 'Active' && String(e.typeId) === String(type.id)).length,
+            color: ['#2563eb', '#38bdf8', '#f59e0b', '#8b5cf6', '#14b8a6', '#f43f5e'][index % 6],
+        }));
         const periodDtr = db.dtr.filter(d => d.periodId === payPeriod && employees.some(e => e.id === d.empId && e.status === 'Active')
             && dtrRecordComplete(db, d.empId, d.periodId));
         const statusCounts = { Present: 0, Late: 0, Absent: 0 };
@@ -1199,6 +1205,7 @@ export default function App() {
             stats={stats}
             attendanceCounts={statusCounts}
             activeEmployees={active}
+            workforceCounts={workforceCounts}
             pendingLeaves={pendingLeaves}
             recentActivities={recentActivities}
             onAddEmployee={() => open('employee')}

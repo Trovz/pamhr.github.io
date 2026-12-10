@@ -4,6 +4,7 @@ import AttendanceSummary from './AttendanceSummary';
 import DashboardStatCard from './StatCard';
 import PendingLeavePanel from './PendingLeavePanel';
 import RecentActivityPanel from './RecentActivityPanel';
+import WorkforceStatusPanel from './WorkforceStatusPanel';
 
 export default function DashboardPage({
   userName,
@@ -11,6 +12,7 @@ export default function DashboardPage({
   stats,
   attendanceCounts,
   activeEmployees,
+  workforceCounts,
   pendingLeaves,
   recentActivities,
   onAddEmployee,
@@ -42,13 +44,16 @@ export default function DashboardPage({
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map(stat => <DashboardStatCard key={stat.label} {...stat} />)}
       </div>
-      <div className="mb-5 grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
+      <div className="mb-5 grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)] xl:grid-rows-[auto_auto]">
         <PendingLeavePanel
           leaves={pendingLeaves}
           onReview={onReviewLeave}
           onViewAll={onViewAllLeave}
         />
-        <AttendanceSummary counts={attendanceCounts} employeeTotal={activeEmployees} />
+        <div className="xl:row-span-2">
+          <AttendanceSummary counts={attendanceCounts} employeeTotal={activeEmployees} />
+        </div>
+        <WorkforceStatusPanel counts={workforceCounts} />
       </div>
       <RecentActivityPanel activities={recentActivities} onViewAll={onViewAudit} />
     </>

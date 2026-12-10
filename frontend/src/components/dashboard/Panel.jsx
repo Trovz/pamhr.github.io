@@ -1,4 +1,4 @@
-import { CalendarCheck, Clock, FolderOpen, ScrollText } from 'lucide-react';
+import { CalendarCheck, Clock, FolderOpen, ScrollText, Users } from 'lucide-react';
 import { Card, CardHeader, CardTitle } from '../ui/card';
 
 export default function DashboardPanel({ title, action, children }) {
@@ -7,6 +7,7 @@ export default function DashboardPanel({ title, action, children }) {
     'Recent activity': ScrollText,
     'Pending leave requests': CalendarCheck,
     '201 File Documents': FolderOpen,
+    'Workforce by Status': Users,
   };
   const Icon = icons[title];
 

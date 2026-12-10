@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-    BarChart3, Briefcase, CalendarCheck, CalendarDays, Check, CheckCircle, CircleAlert, Clock, Copy, Database, Eye, EyeOff, FolderOpen,
+    ArrowDownUp, BarChart3, Briefcase, Building2, CalendarCheck, CalendarDays, Check, CheckCircle, CircleAlert, CircleDollarSign, Clock, Copy, Database, Eye, EyeOff, Filter, FolderOpen,
     Info, LayoutDashboard, List, Lock, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Pencil, ScrollText, Settings, ShieldCheck,
     Plus, Printer, RefreshCw, RotateCcw, Trash2, TriangleAlert, UserRound, Users, WalletCards, X,
 } from 'lucide-react';
@@ -248,6 +248,8 @@ export default function App() {
     const [payPeriod, setPayPeriod] = useState(currentPeriodId);
     const [reportTab, setReportTab] = useState('headcount');
     const [reportPeriod, setReportPeriod] = useState(currentPeriodId);
+    const [headcountDepartment, setHeadcountDepartment] = useState('');
+    const [headcountSort, setHeadcountSort] = useState('default');
     const [payrollId, setPayrollId] = useState(null);
     const [settingsTab, setSettingsTab] = useState('ref');
     const [modal, setModal] = useState(null);
@@ -1405,10 +1407,30 @@ export default function App() {
         const period = periodById(reportPeriod) || periods()[0];
         const lateText = (m) => `${Math.floor(m / 60)} h ${m % 60} m`;
         const periodic = reportTab === 'attendance' || reportTab === 'payroll';
+        const headcountData = reportTab === 'headcount' ? reportHeadcount(db) : null;
         let report;
-        if (reportTab === 'headcount') {
-            const { rows, totals } = reportHeadcount(db);
-            report = { title: 'Employees by department', note: 'Active and inactive employees with the average monthly rate of the active ones.', headers: ['Department', 'Active', 'Inactive', 'Total', 'Average monthly rate'], rows: rows.map(r => [r.dept, r.active, r.inactive, r.total, fm(r.avgRate)]), foot: ['All departments', totals.active, totals.inactive, totals.total, fm(totals.avgRate)] };
+        if (headcountData) {
+            const filteredRows = headcountData.rows
+                .filter(row => !headcountDepartment || row.dept === headcountDepartment)
+                .sort((a, b) => {
+                    if (headcountSort === 'active')
+                        return b.active - a.active || a.dept.localeCompare(b.dept);
+                    if (headcountSort === 'rate')
+                        return b.avgRate - a.avgRate || a.dept.localeCompare(b.dept);
+                    return a.dept.localeCompare(b.dept);
+                });
+            const filteredTotal = headcountDepartment ? filteredRows[0] : null;
+            report = {
+                title: 'Employees by department',
+                note: 'Active and inactive employees with the average monthly rate of the active ones.',
+                headers: ['Department', 'Active', 'Inactive', 'Total', 'Average monthly rate'],
+                rows: filteredRows.map(r => [r.dept, r.active, r.inactive, r.total, fm(r.avgRate)]),
+                foot: filteredTotal
+                    ? [filteredTotal.dept, filteredTotal.active, filteredTotal.inactive, filteredTotal.total, fm(filteredTotal.avgRate)]
+                    : headcountDepartment
+                        ? null
+                        : ['Total / Average', headcountData.totals.active, headcountData.totals.inactive, headcountData.totals.total, fm(headcountData.totals.avgRate)],
+            };
         }
         else if (reportTab === 'leave') {
             const active = employees.filter(e => e.status === 'Active');
@@ -1423,6 +1445,21 @@ export default function App() {
             const { rows, totals } = reportPayroll(db, period.id);
             report = { title: 'Payroll by department', note: `Processed payroll for ${period.label}.`, headers: ['Department', 'Employees', 'Gross pay', 'Deductions', 'Net pay'], rows: rows.map(r => [r.dept, r.employees, fm(r.gross), fm(r.deductions), fm(r.net)]), foot: ['All departments', totals.employees, fm(totals.gross), fm(totals.deductions), fm(totals.net)] };
         }
+        const reportMetrics = headcountData ? [
+            { label: 'Total Active Employees', value: headcountData.totals.active, hint: 'Active', icon: Users, tone: 'bg-blue-50 text-blue-700' },
+            { label: 'Inactive Employees', value: headcountData.totals.inactive, hint: 'Inactive', icon: CircleAlert, tone: 'bg-slate-100 text-slate-600' },
+            { label: 'Reporting Departments', value: headcountData.rows.length, hint: '', icon: Building2, tone: 'bg-slate-100 text-slate-600' },
+            { label: 'Overall Average Monthly Rate', value: fm(headcountData.totals.avgRate), hint: '', icon: CircleDollarSign, tone: 'bg-slate-100 text-slate-600' },
+        ] : [];
+        const tableHeaders = headcountData
+            ? [
+                'Department',
+                <span className="inline-flex items-center gap-1">Active <ArrowDownUp aria-hidden="true" className="h-3.5 w-3.5 text-muted" /></span>,
+                <span className="inline-flex items-center gap-1">Inactive <ArrowDownUp aria-hidden="true" className="h-3.5 w-3.5 text-muted" /></span>,
+                <span className="inline-flex items-center gap-1">Total <ArrowDownUp aria-hidden="true" className="h-3.5 w-3.5 text-muted" /></span>,
+                <span className="inline-flex items-center gap-1">Average monthly rate <ArrowDownUp aria-hidden="true" className="h-3.5 w-3.5 text-muted" /></span>,
+            ]
+            : report.headers;
         const copyReport = () => {
             const q = (v) => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
             const text = [report.headers, ...report.rows, ...(report.foot ? [report.foot] : [])].map(r => r.map(q).join(',')).join('\n');
@@ -1438,10 +1475,36 @@ export default function App() {
             <p className="print-date">Printed {fd(todayISO())}</p>
         </div>, document.getElementById('print-root'));
         return <><PageTop title="Reports" subtitle="Summaries across employees, departments, leave, attendance and payroll" actions={<><Button onClick={() => window.print()}>Print</Button><Button onClick={copyReport}>Copy as CSV</Button></>} />
-            <Tabs items={[['headcount', 'Headcount'], ['leave', 'Leave balances'], ['attendance', 'Attendance'], ['payroll', 'Payroll']]} value={reportTab} onChange={setReportTab} />
+            <Tabs items={[
+                ['headcount', <span className="inline-flex items-center gap-2"><Users aria-hidden="true" className="h-4 w-4" />Headcount</span>],
+                ['leave', <span className="inline-flex items-center gap-2"><FolderOpen aria-hidden="true" className="h-4 w-4" />Leave balances</span>],
+                ['attendance', <span className="inline-flex items-center gap-2"><Clock aria-hidden="true" className="h-4 w-4" />Attendance</span>],
+                ['payroll', <span className="inline-flex items-center gap-2"><WalletCards aria-hidden="true" className="h-4 w-4" />Payroll</span>],
+            ]} value={reportTab} onChange={setReportTab} />
+            {reportMetrics.length > 0 && <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {reportMetrics.map(({ label, value, hint, icon: Icon, tone }) => (
+                    <Card className="min-w-0 px-4 py-4 shadow-card" key={label}>
+                        <div className="flex items-start justify-between gap-3">
+                            <div>
+                                <div className="text-sm text-muted">{label}</div>
+                                <div className="mt-1 text-2xl font-bold tracking-tight">{value}</div>
+                                {hint && <div className="mt-1"><Badge>{hint}</Badge></div>}
+                            </div>
+                            <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${tone}`}>
+                                <Icon aria-hidden="true" className="h-4 w-4" />
+                            </span>
+                        </div>
+                    </Card>
+                ))}
+            </div>}
             {periodic && <div className="mb-4"><Select className="sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setReportPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /></div>}
-            <Card><CardTitle>{report.title}</CardTitle><p className="px-5 py-3 text-sm text-muted">{report.note}</p>
-                {report.rows.length ? <Table headers={report.headers}>{report.rows.map((r, i) => tableRow(<>{r.map((c, j) => cell(c))}</>, i))}{report.foot && tableRow(<>{report.foot.map((c, j) => cell(<b>{c}</b>))}</>, 'total')}</Table> : <Empty>{periodic ? 'No records for this period yet.' : 'No employees yet. Add employees to see this report.'}</Empty>}
+            <Card>
+                <CardTitle action={headcountData && <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-2"><Filter aria-hidden="true" className="h-4 w-4 text-muted" /><Select aria-label="Filter by department" className="sm:w-auto sm:min-w-[180px]" value={headcountDepartment} onChange={event => setHeadcountDepartment(event.target.value)} options={[['', 'All Departments'], ...headcountData.rows.map(row => [row.dept, row.dept])]} /></div>
+                    <div className="flex items-center gap-2"><ArrowDownUp aria-hidden="true" className="h-4 w-4 text-muted" /><Select aria-label="Sort departments" className="sm:w-auto sm:min-w-[170px]" value={headcountSort} onChange={event => setHeadcountSort(event.target.value)} options={ [['default', 'Default'], ['department', 'Department A–Z'], ['active', 'Active employees'], ['rate', 'Average monthly rate']] } /></div>
+                </div>}>{report.title}</CardTitle>
+                <p className="px-5 py-3 text-sm text-muted">{report.note}</p>
+                {report.rows.length ? <Table headers={tableHeaders}>{report.rows.map((r, i) => tableRow(<>{r.map((c, j) => cell(c))}</>, i))}{report.foot && tableRow(<>{report.foot.map((c, j) => cell(<b>{c}</b>))}</>, 'total')}</Table> : <Empty>{periodic ? 'No records for this period yet.' : 'No employees yet. Add employees to see this report.'}</Empty>}
             </Card>
             {printSheet}
         </>;

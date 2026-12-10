@@ -1,5 +1,6 @@
 import DashboardPanel from './Panel';
 import DashboardTable from './Table';
+import EmployeeIdentity from '../EmployeeIdentity';
 import { Button } from '../ui/button';
 
 export default function PendingLeavePanel({ leaves, onViewAll, onReview }) {
@@ -17,7 +18,7 @@ export default function PendingLeavePanel({ leaves, onViewAll, onReview }) {
   const rows = leaves.slice(0, 6).map(leave => ({
     id: leave.id,
     cells: [
-      <span className="whitespace-nowrap">{leave.employeeName}</span>,
+      <EmployeeIdentity employee={leave.employee} />,
       <span className="whitespace-nowrap">{leave.dateRange}</span>,
       <span className="whitespace-nowrap">{leave.leaveType}</span>,
       leave.days,

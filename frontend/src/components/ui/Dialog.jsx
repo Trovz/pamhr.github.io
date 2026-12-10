@@ -8,12 +8,13 @@ import {
   DialogTitle,
 } from './dialog-primitives';
 
-export default function Dialog({ children, title, subtitle, onClose }) {
+export default function Dialog({ children, title, subtitle, onClose, className }) {
   const opener = useRef(document.activeElement);
 
   return (
     <DialogRoot open onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent
+        className={className}
         showCloseButton={false}
         onCloseAutoFocus={event => {
           event.preventDefault();

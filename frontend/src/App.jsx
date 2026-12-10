@@ -1469,13 +1469,13 @@ export default function App() {
                                 return tableRow(<>
                                     {cell(fd(day.date), 'whitespace-nowrap')}
                                     {cell(day.weekday)}
-                                    {cell(<select name={`status_${day.date}`} defaultValue={saved?.status || (approvedLeave ? 'Leave' : 'Unselected')} aria-label={`${fd(day.date)} status`} className="h-9 min-w-[140px] rounded-md border border-input bg-card px-2 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-ring">
+                                    {cell(<select name={`status_${day.date}`} defaultValue={saved?.status || (approvedLeave ? 'Leave' : 'Unselected')} aria-label={`${fd(day.date)} status`} className="h-11 min-w-[160px] rounded-md border border-input bg-card px-2 text-base text-ink focus:outline-none focus:ring-1 focus:ring-ring">
                                         {statusOptions.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
                                     </select>)}
-                                    {cell(<Input name={`amIn_${day.date}`} type="time" defaultValue={saved?.amIn || ''} aria-label={`${fd(day.date)} AM In`} className="min-w-[112px]" />)}
-                                    {cell(<Input name={`amOut_${day.date}`} type="time" defaultValue={saved?.amOut || ''} aria-label={`${fd(day.date)} AM Out`} className="min-w-[112px]" />)}
-                                    {cell(<Input name={`pmIn_${day.date}`} type="time" defaultValue={saved?.pmIn || ''} aria-label={`${fd(day.date)} PM In`} className="min-w-[112px]" />)}
-                                    {cell(<Input name={`pmOut_${day.date}`} type="time" defaultValue={saved?.pmOut || ''} aria-label={`${fd(day.date)} PM Out`} className="min-w-[112px]" />)}
+                                    {cell(<Input name={`amIn_${day.date}`} type="time" defaultValue={saved?.amIn || ''} aria-label={`${fd(day.date)} AM In`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`amOut_${day.date}`} type="time" defaultValue={saved?.amOut || ''} aria-label={`${fd(day.date)} AM Out`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`pmIn_${day.date}`} type="time" defaultValue={saved?.pmIn || ''} aria-label={`${fd(day.date)} PM In`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`pmOut_${day.date}`} type="time" defaultValue={saved?.pmOut || ''} aria-label={`${fd(day.date)} PM Out`} className="h-11 min-w-[128px] text-base" />)}
                                 </>, day.date);
                             })}
                         </Table>
@@ -1567,7 +1567,7 @@ export default function App() {
                 break;
             default: return null;
         }
-        return <Dialog title={title} subtitle={subtitle} onClose={() => setModal(null)}>{content}</Dialog>;
+        return <Dialog title={title} subtitle={subtitle} onClose={() => setModal(null)} className={modal.type === 'dtr' ? 'max-w-6xl' : undefined}>{content}</Dialog>;
     };
     if (appLoading)
         return <div className="flex min-h-screen items-center justify-center bg-bg text-sm text-muted" role="status">Connecting to PamHR…</div>;

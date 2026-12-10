@@ -339,12 +339,6 @@ DECLARE
     'departments', 'types', 'salaryGrades', 'schedules', 'positions',
     'leaveTypes', 'holidays', 'allowances', 'dedTypes', 'periodStatus'
   ];
-  admin_deletes TEXT[] := ARRAY[
-    'departments', 'types', 'salaryGrades', 'schedules', 'positions',
-    'employees', 'docs', 'education', 'eligibility', 'experience',
-    'promotions', 'credits', 'leaves', 'overtime', 'holidays',
-    'allowances', 'loans', 'dedTypes', 'payroll', 'periodStatus'
-  ];
   append_only TEXT[] := ARRAY['leaveApprovals', 'audit'];
   allowed_tables TEXT[] := ARRAY[
     'departments', 'types', 'salaryGrades', 'schedules', 'positions',
@@ -729,30 +723,8 @@ BEGIN
     IF table_name = 'audit' OR table_name = 'leaveApprovals' THEN
       RAISE EXCEPTION '% records are append-only.', table_name USING ERRCODE = '42501';
     END IF;
-    IF role_name <> 'Administrator'
-       AND table_name <> ALL(ARRAY['dtr', 'empAllow'])
-       AND NOT (
-         table_name = 'payroll'
-         AND EXISTS (
-           SELECT 1
-           FROM public.payroll p
-           JOIN public.dtr d ON d."empId" = p."empId" AND d."periodId" = p."periodId"
-           WHERE p.id = (delete_value #>> '{}')::INTEGER
-             AND p.status = 'Processing'
-             AND EXISTS (
-               SELECT 1
-               FROM jsonb_array_elements_text(COALESCE(p_changes->'deletes'->'dtr', '[]'::JSONB)) AS deleted_dtr(id)
-               WHERE deleted_dtr.id::INTEGER = d.id
-             )
-         ))
-       AND NOT (
-         table_name = 'overtime'
-         AND EXISTS (
-             SELECT 1 FROM public.overtime o
-             WHERE o.id = (delete_value #>> '{}')::INTEGER AND o.status = 'Pending'
-         )
-       ) THEN
-      RAISE EXCEPTION 'Only an Administrator can remove records from %.', table_name USING ERRCODE = '42501';
+    IF role_name <> 'Administrator' THEN
+      RAISE EXCEPTION 'Only an Administrator can remove records.' USING ERRCODE = '42501';
     END IF;
     IF jsonb_typeof(p_changes->'deletes'->table_name) <> 'array' THEN
       RAISE EXCEPTION 'Invalid delete list for %.', table_name USING ERRCODE = '22023';

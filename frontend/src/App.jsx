@@ -822,6 +822,8 @@ export default function App() {
             return;
         }
         if (action === 'deleteLeave') {
+            if (!onlyAdmin('remove records'))
+                return;
             const l = db.leaves.find(x => x.id === id);
             if (!l)
                 return;
@@ -841,6 +843,8 @@ export default function App() {
             return;
         }
         if (action === 'deleteDtr') {
+            if (!onlyAdmin('remove records'))
+                return;
             const d = db.dtr.find(x => x.id === id);
             if (db.periodStatus[d.periodId] === 'Finalized') {
                 setModal(null);
@@ -878,6 +882,8 @@ export default function App() {
             return;
         }
         if (action === 'removeRecord') {
+            if (!onlyAdmin('remove records'))
+                return;
             const table = modal?.extra || '', row = db[table]?.find((x) => x.id === id);
             if (row)
                 update(copy => { copy[table] = copy[table].filter((x) => x.id !== id); log(copy, 'Removed record', table); });
@@ -1030,7 +1036,7 @@ export default function App() {
                     {cell(<Badge>{onLeave ? 'On Leave' : e.status}</Badge>)}
                     {cell(rowActions(
                         <Button size="small" aria-label={`Edit ${ename(e)}`} title="Edit employee" onClick={(ev) => { ev.stopPropagation(); open('employee', e.id); }}><Pencil aria-hidden="true" className="h-3.5 w-3.5" />Edit</Button>,
-                        <Button size="small" tone="ghost" className="!text-danger" aria-label={`Delete ${ename(e)}`} title="Delete employee" onClick={(ev) => { ev.stopPropagation(); confirm('deleteEmployee', e.id); }}><Trash2 aria-hidden="true" className="h-3.5 w-3.5" />Delete</Button>
+                        admins && <Button size="small" tone="ghost" className="!text-danger" aria-label={`Delete ${ename(e)}`} title="Delete employee" onClick={(ev) => { ev.stopPropagation(); confirm('deleteEmployee', e.id); }}><Trash2 aria-hidden="true" className="h-3.5 w-3.5" />Delete</Button>
                     ))}
                 </>, e.id, () => showEmployee(e.id));
             })}</Table> : <Empty>No employees match these filters. Clear the search or add a new employee.</Empty>}</Card>
@@ -1053,12 +1059,12 @@ export default function App() {
         else if (profileTab === 'docs') {
             const own = db.docs.filter(d => d.empId === e.id);
             const rows = [...DOC_TYPES.map(type => own.find(d => d.type === type) || { type, date: null }), ...own.filter(d => !DOC_TYPES.includes(d.type))];
-            body = <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open('addDoc', e.id)}>Add Document</Button>}><span className="inline-flex items-center gap-2"><FolderOpen aria-hidden="true" className="h-4 w-4 text-brand" />201 File Documents</span></CardTitle><Table headers={['Document', 'Status', 'Date filed', 'Action']}>{rows.map(d => tableRow(<>{cell(d.type)}{cell(<Badge>{d.date ? 'On file' : 'Missing'}</Badge>)}{cell(fd(d.date))}{cell(<span className="inline-flex gap-2"><Button size="small" onClick={() => open('doc', e.id, d.type)}>{d.date ? 'Mark missing' : 'Mark as filed today'}</Button>{!DOC_TYPES.includes(d.type) && <Button size="small" onClick={() => open('removeRecord', d.id, 'docs')}>Remove</Button>}</span>)}</>, d.type))}</Table></Card>;
+            body = <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open('addDoc', e.id)}>Add Document</Button>}><span className="inline-flex items-center gap-2"><FolderOpen aria-hidden="true" className="h-4 w-4 text-brand" />201 File Documents</span></CardTitle><Table headers={['Document', 'Status', 'Date filed', 'Action']}>{rows.map(d => tableRow(<>{cell(d.type)}{cell(<Badge>{d.date ? 'On file' : 'Missing'}</Badge>)}{cell(fd(d.date))}{cell(<span className="inline-flex gap-2"><Button size="small" onClick={() => open('doc', e.id, d.type)}>{d.date ? 'Mark missing' : 'Mark as filed today'}</Button>{admins && !DOC_TYPES.includes(d.type) && <Button size="small" onClick={() => open('removeRecord', d.id, 'docs')}>Remove</Button>}</span>)}</>, d.type))}</Table></Card>;
         }
         else if (profileTab === 'edu' || profileTab === 'elig' || profileTab === 'work') {
             const configs = { edu: ['Education', 'education', ['Level', 'School', 'Course', 'Year graduated'], ['level', 'school', 'course', 'year']], elig: ['Eligibility', 'eligibility', ['Examination / license', 'Rating', 'Exam date', 'License no.'], ['name', 'rating', 'date', 'license']], work: ['Work experience', 'experience', ['Agency', 'Position', 'From', 'To'], ['agency', 'position', 'from', 'to']] };
             const [title, tableName, headers, keys] = configs[profileTab], rows = db[tableName].filter((x) => x.empId === e.id);
-            body = <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open(tableName, e.id)}>Add</Button>}>{title}</CardTitle>{rows.length ? <Table headers={[...headers, 'Action']}>{rows.map((r) => tableRow(<>{keys.map((key) => cell(key === 'date' || key === 'from' || key === 'to' ? fd(r[key]) : r[key] || '—', 'whitespace-nowrap'))}{cell(<Button size="small" onClick={() => open('removeRecord', r.id, tableName)}>Remove</Button>)}</>, r.id))}</Table> : <Empty>{`No ${title.toLowerCase()} records yet.`}</Empty>}</Card>;
+            body = <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open(tableName, e.id)}>Add</Button>}>{title}</CardTitle>{rows.length ? <Table headers={[...headers, 'Action']}>{rows.map((r) => tableRow(<>{keys.map((key) => cell(key === 'date' || key === 'from' || key === 'to' ? fd(r[key]) : r[key] || '—', 'whitespace-nowrap'))}{cell(admins && <Button size="small" onClick={() => open('removeRecord', r.id, tableName)}>Remove</Button>)}</>, r.id))}</Table> : <Empty>{`No ${title.toLowerCase()} records yet.`}</Empty>}</Card>;
         }
         else {
             const rows = db.promotions.filter(x => x.empId === e.id).sort((a, b) => b.date.localeCompare(a.date));
@@ -1080,7 +1086,7 @@ export default function App() {
         return <><PageTop title="Leave Management" subtitle="Leave requests, approvals, leave credits and overtime (CTO)" actions={<><Button onClick={() => open('overtime')}>Add Overtime</Button><Button tone="primary" onClick={() => open('leave')}>New Leave Request</Button></>} />
             <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="Pending requests" value={pending} hint="Awaiting approval" /><Stat label="Approved requests" value={approved.length} hint={`${r2(approved.reduce((s, l) => s + l.days, 0))} days total`} /><Stat label="Pending overtime" value={db.overtime.filter(o => o.status === 'Pending').length} hint="For CTO approval" /><Stat label="CTO Earned" value={`${r2(cto)} d`} hint="From approved overtime" /></div>
             <Tabs items={[['requests', 'Leave requests'], ['ot', 'Overtime and CTO']]} value={leaveTab} onChange={setLeaveTab} />
-            {leaveTab === 'requests' ? <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)]"><Card><CardTitle action={<Select value={leaveFilter} onChange={(e) => setLeaveFilter(e.target.value)} options={[['', 'All statuses'], ['Pending', 'Pending'], ['Approved', 'Approved'], ['Rejected', 'Rejected']]} />}>Leave Requests</CardTitle>{requests.length ? <Table headers={['Employee', 'Leave type', 'Dates', 'Days', 'Reason', 'Status', 'Action']}>{requests.map(l => tableRow(<>{cell(empName(l.empId))}{cell(get('leaveTypes', l.typeId)?.name)}{cell(fdr(l.start, l.end))}{cell(l.days)}{cell(l.reason)}{cell(<Badge>{l.status}</Badge>)}{cell(rowActions(l.status === 'Pending' ? <Button size="small" onClick={() => open('review', l.id)}>Review</Button> : null, <Button size="small" onClick={() => open('leaveApprovalHistory', l.id)}>History</Button>, <Button size="small" onClick={() => confirm('deleteLeave', l.id)}>Remove</Button>))}</>, l.id))}</Table> : <Empty>No Leave Requests. Use New Leave Request to file one.</Empty>}</Card>{creditsBlock}</div> :
+            {leaveTab === 'requests' ? <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)]"><Card><CardTitle action={<Select value={leaveFilter} onChange={(e) => setLeaveFilter(e.target.value)} options={[['', 'All statuses'], ['Pending', 'Pending'], ['Approved', 'Approved'], ['Rejected', 'Rejected']]} />}>Leave Requests</CardTitle>{requests.length ? <Table headers={['Employee', 'Leave type', 'Dates', 'Days', 'Reason', 'Status', 'Action']}>{requests.map(l => tableRow(<>{cell(empName(l.empId))}{cell(get('leaveTypes', l.typeId)?.name)}{cell(fdr(l.start, l.end))}{cell(l.days)}{cell(l.reason)}{cell(<Badge>{l.status}</Badge>)}{cell(rowActions(l.status === 'Pending' ? <Button size="small" onClick={() => open('review', l.id)}>Review</Button> : null, <Button size="small" onClick={() => open('leaveApprovalHistory', l.id)}>History</Button>, admins && <Button size="small" onClick={() => confirm('deleteLeave', l.id)}>Remove</Button>))}</>, l.id))}</Table> : <Empty>No Leave Requests. Use New Leave Request to file one.</Empty>}</Card>{creditsBlock}</div> :
                 <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open('overtime')}>Add Overtime</Button>}>Overtime and CTO</CardTitle><p className="px-5 py-3 text-sm text-muted">Overtime is paid back as Compensatory Time-Off, not cash. Sample rule: 1 hour of overtime earns 1.25 hours of CTO (÷ 8 hours per day).</p>{overtime.length ? <Table headers={['Employee', 'Date', 'Hours', 'CTO earned (days)', 'Status', 'Action']}>{overtime.map(o => tableRow(<>{cell(empName(o.empId))}{cell(fd(o.date))}{cell(o.hours)}{cell(o.cto.toFixed(2))}{cell(<Badge>{o.status}</Badge>)}{cell(o.status === 'Pending' ? rowActions(<Button size="small" onClick={() => doAction('approveOt', o.id)}>Approve</Button>, <Button size="small" onClick={() => doAction('rejectOt', o.id)}>Reject</Button>) : null)}</>, o.id))}</Table> : <Empty>No overtime filed yet.</Empty>}</Card>}
         </>;
     };
@@ -1092,7 +1098,7 @@ export default function App() {
         return <><PageTop title="Daily time record" subtitle="Final days per pay period from the employee’s submitted DTR" actions={<Button tone="primary" onClick={() => open('dtr')}>Add Record</Button>} />
             <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2"><Select className="sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setDtrPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /><span className="text-sm text-muted">Working Days: <b className="text-ink">{workingDays}</b></span></div>
             <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="DTR Recorded" value={`${recorded.length} of ${rows.length}`} hint="Active employees" /><Stat label="Days absent" value={absentTotal} hint="Deducted in payroll" /><Stat label="Late" value={lateText(lateTotal)} hint="Deducted using the CSC table" /><Stat label="Not Recorded" value={rows.length - recorded.length} hint="Needed before processing payroll" /></div>
-            <Card><Table headers={['Employee', 'Days Present', 'Days Absent', 'Late', 'Late (days)', 'Status', 'Action']}>{rows.map(({ e, record }) => tableRow(<>{cell(empName(e.id), 'min-w-[180px]')}{cell(record ? record.present : '—')}{cell(record ? record.absent : '—')}{cell(record ? lateText(record.lateMin) : '—')}{cell(record ? cscLateDays(record.lateMin).toFixed(3) : '—')}{cell(<Badge>{dtrStatus(record)}</Badge>)}{cell(record ? rowActions(<Button size="small" onClick={() => open('dtr', record.id)}>Edit</Button>, <Button size="small" onClick={() => confirm('deleteDtr', record.id)}>Remove</Button>) : <Button size="small" onClick={() => open('dtr', undefined, { empId: e.id })}>Add</Button>)}</>, e.id))}</Table></Card>
+            <Card><Table headers={['Employee', 'Days Present', 'Days Absent', 'Late', 'Late (days)', 'Status', 'Action']}>{rows.map(({ e, record }) => tableRow(<>{cell(empName(e.id), 'min-w-[180px]')}{cell(record ? record.present : '—')}{cell(record ? record.absent : '—')}{cell(record ? lateText(record.lateMin) : '—')}{cell(record ? cscLateDays(record.lateMin).toFixed(3) : '—')}{cell(<Badge>{dtrStatus(record)}</Badge>)}{cell(record ? rowActions(<Button size="small" onClick={() => open('dtr', record.id)}>Edit</Button>, admins && <Button size="small" onClick={() => confirm('deleteDtr', record.id)}>Remove</Button>) : <Button size="small" onClick={() => open('dtr', undefined, { empId: e.id })}>Add</Button>)}</>, e.id))}</Table></Card>
         </>;
     };
     const payrollPage = () => {
@@ -1226,7 +1232,7 @@ export default function App() {
                 </div>
             </div>;
         })}</Card>}
-        <Card className="mt-5"><CardTitle>Role and access</CardTitle><Table headers={['Module', 'Administrator', 'HR Staff']}><>{[['Employees & 201 files', 'Manage', 'Add and edit; cannot delete'], ['Leave management', 'Approve', 'Approve'], ['Daily time record', 'Manage', 'Manage'], ['Payroll', 'Process, finalize, remove', 'Process only'], ['Reference data and audit log', 'Manage', 'View']].map((row, i) => tableRow(<>{cell(row[0])}{cell(<Badge>{row[1]}</Badge>)}{cell(<Badge>{row[2]}</Badge>)}</>, i))}</></Table></Card>
+        <Card className="mt-5"><CardTitle>Role and access</CardTitle><Table headers={['Module', 'Administrator', 'HR Staff']}><>{[['Employees & 201 files', 'Manage', 'Add and edit; cannot delete'], ['Leave management', 'Approve', 'Approve; cannot delete'], ['Daily time record', 'Manage', 'Manage; cannot delete'], ['Payroll', 'Process, finalize, remove', 'Process only; cannot delete'], ['Reference data and audit log', 'Manage', 'View; cannot delete']].map((row, i) => tableRow(<>{cell(row[0])}{cell(<Badge>{row[1]}</Badge>)}{cell(<Badge>{row[2]}</Badge>)}</>, i))}</></Table></Card>
     </>;
     const accountPage = () => {
         return <><PageTop title="Account" subtitle="Your profile, password and user access" actions={<Button onClick={() => confirm('logout')}>Sign out</Button>} />
@@ -1421,6 +1427,8 @@ export default function App() {
             case 'removeRef':
                 title = 'Remove reference data?';
                 content = <><p className="mb-5 text-sm">This removes the selected value from reference data.</p><div className="flex justify-end gap-2"><Button onClick={() => setModal(null)}>Cancel</Button><Button tone="danger" onClick={() => {
+                    if (!onlyAdmin('remove reference data'))
+                        return;
                     const table = modal.extra, record = db[table].find((x) => x.id === modal.id);
                     const used = table === 'departments' ? db.employees.some(x => x.deptId === modal.id) : db.employees.some(x => x.posId === modal.id);
                     if (used)

@@ -83,32 +83,33 @@ function Card({ children, className = '' }) {
 }
 function CardTitle({ children, action }) {
     const titleIcons = {
-        'Account information': UserRound,
-        'Change password': Lock,
-        'User accounts': Users,
-        'Role and access': ShieldCheck,
-        'Departments': Briefcase,
-        'Positions': Briefcase,
-        'Holidays': CalendarCheck,
-        'Salary grades': BarChart3,
-        'Audit log': ScrollText,
-        'Data backup': Database,
-        'Data': Database,
-        'Leave requests': CalendarCheck,
-        'Leave credits': CalendarCheck,
-        'Overtime and CTO': Clock,
-        'Payroll register': WalletCards,
-        'Payslip': WalletCards,
-        'Education': Briefcase,
-        'Eligibility': ShieldCheck,
-        'Work experience': Briefcase,
-        'Promotion history': BarChart3,
-        'Employees by department': Users,
-        'Leave balances': CalendarCheck,
-        'Attendance by department': Clock,
-        'Payroll by department': WalletCards,
+        'account information': UserRound,
+        'change password': Lock,
+        'user accounts': Users,
+        'role and access': ShieldCheck,
+        departments: Briefcase,
+        positions: Briefcase,
+        holidays: CalendarCheck,
+        'salary grades': BarChart3,
+        'audit log': ScrollText,
+        'data backup': Database,
+        data: Database,
+        'leave requests': CalendarCheck,
+        'leave credits': CalendarCheck,
+        'overtime and cto': Clock,
+        'payroll register': WalletCards,
+        payslip: WalletCards,
+        education: Briefcase,
+        eligibility: ShieldCheck,
+        'work experience': Briefcase,
+        'promotion history': BarChart3,
+        'employees by department': Users,
+        'leave balances': CalendarCheck,
+        'attendance by department': Clock,
+        'daily attendance records': Clock,
+        'payroll by department': WalletCards,
     };
-    const Icon = typeof children === 'string' ? titleIcons[children] : null;
+    const Icon = typeof children === 'string' ? titleIcons[children.toLowerCase()] : null;
     return <CardHeader className="flex-row items-center justify-between gap-3 space-y-0 border-b border-line px-5 py-4"><ShadCardTitle className="inline-flex items-center gap-2 text-sm font-bold">{Icon && <Icon aria-hidden="true" className="h-4 w-4 text-brand" />}{children}</ShadCardTitle>{action}</CardHeader>;
 }
 function Field({ label, name, required, children, className = '' }) {
@@ -174,14 +175,41 @@ function Badge({ children }) {
             ['Rejected', 'Absent'].includes(children) ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-300 bg-slate-100 text-slate-700';
     return <ShadBadge variant="outline" className={classes('whitespace-nowrap rounded border px-2 py-0.5 text-xs font-semibold', tone)}>{children}</ShadBadge>;
 }
-function Stat({ label, value, hint, children, className = '' }) {
-    return <Card className={classes('px-5 py-4', className)}><div className="text-xs font-medium text-muted">{label}</div><div className="mt-1 text-2xl font-bold tracking-tight">{value}</div><div className="mt-1 text-xs text-muted">{hint}</div>{children}</Card>;
+const statVisuals = {
+    'Pending requests': [CalendarCheck, 'bg-amber-100 text-amber-700'],
+    'Approved requests': [CheckCircle, 'bg-emerald-100 text-emerald-700'],
+    'Pending overtime': [Clock, 'bg-amber-100 text-amber-700'],
+    'CTO Earned': [Clock, 'bg-blue-100 text-blue-700'],
+    'Daily details entered': [CalendarCheck, 'bg-blue-100 text-blue-700'],
+    'Summary-only records': [CircleAlert, 'bg-amber-100 text-amber-700'],
+    'Days absent': [CircleAlert, 'bg-red-100 text-red-700'],
+    Late: [Clock, 'bg-amber-100 text-amber-700'],
+    'Missing for payroll': [TriangleAlert, 'bg-red-100 text-red-700'],
+    'Total gross': [Briefcase, 'bg-blue-100 text-blue-700'],
+    'Total net pay': [WalletCards, 'bg-emerald-100 text-emerald-700'],
+    'Total deductions': [CircleAlert, 'bg-red-100 text-red-700'],
+};
+function Stat({ label, value, hint, children, className = '', icon: ProvidedIcon, iconTone }) {
+    const [DefaultIcon, defaultTone] = statVisuals[label] || [];
+    const Icon = ProvidedIcon || DefaultIcon;
+    const tone = iconTone || defaultTone || 'bg-slate-100 text-slate-600';
+    return <Card className={classes('px-5 py-4 shadow-card', className)}>
+        <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+                <div className="text-xs font-medium text-muted">{label}</div>
+                <div className="mt-1 text-2xl font-bold tracking-tight">{value}</div>
+                {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
+            </div>
+            {Icon && <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${tone}`}><Icon aria-hidden="true" className="h-5 w-5" /></span>}
+        </div>
+        {children}
+    </Card>;
 }
 function PageTop({ title, subtitle, actions }) {
     const pageIcons = {
         Employees: Users,
         'Employee profile': UserRound,
-        'Leave management': CalendarCheck,
+        'Leave Management': CalendarCheck,
         'Daily time record': Clock,
         Payroll: WalletCards,
         Reports: BarChart3,
@@ -1320,7 +1348,10 @@ export default function App() {
         const overtime = db.overtime.slice().sort((a, b) => b.date.localeCompare(a.date));
         return <><PageTop title="Leave Management" subtitle="Leave requests, approvals, leave credits and overtime (CTO)" actions={<><Button onClick={() => open('overtime')}>Add Overtime</Button><Button tone="primary" onClick={() => open('leave')}>New Leave Request</Button></>} />
             <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat label="Pending requests" value={pending} hint="Awaiting approval" /><Stat label="Approved requests" value={approved.length} hint={`${r2(approved.reduce((s, l) => s + l.days, 0))} days total`} /><Stat label="Pending overtime" value={db.overtime.filter(o => o.status === 'Pending').length} hint="For CTO approval" /><Stat label="CTO Earned" value={`${r2(cto)} d`} hint="From approved overtime" /></div>
-            <Tabs items={[['requests', 'Leave requests'], ['ot', 'Overtime and CTO']]} value={leaveTab} onChange={setLeaveTab} />
+            <Tabs items={[
+                ['requests', <span className="inline-flex items-center gap-2"><CalendarCheck aria-hidden="true" className="h-4 w-4" />Leave requests</span>],
+                ['ot', <span className="inline-flex items-center gap-2"><Clock aria-hidden="true" className="h-4 w-4" />Overtime and CTO</span>],
+            ]} value={leaveTab} onChange={setLeaveTab} />
             {leaveTab === 'requests' ? <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)]"><Card><CardTitle action={<Select value={leaveFilter} onChange={(e) => setLeaveFilter(e.target.value)} options={[['', 'All statuses'], ['Pending', 'Pending'], ['Approved', 'Approved'], ['Rejected', 'Rejected']]} />}>Leave Requests</CardTitle>{requests.length ? <Table headers={['Employee', 'Leave type', 'Dates', 'Days', 'Reason', 'Status', 'Action']}>{requests.map(l => tableRow(<>{cell(<EmployeeIdentity employee={employee(l.empId)} />)}{cell(get('leaveTypes', l.typeId)?.name)}{cell(fdr(l.start, l.end))}{cell(l.days)}{cell(l.reason)}{cell(<Badge>{l.status}</Badge>)}{cell(rowActions(l.status === 'Pending' ? <Button size="small" onClick={() => open('review', l.id)}>Review</Button> : null, <Button size="small" onClick={() => open('leaveApprovalHistory', l.id)}>History</Button>, admins && <Button size="small" onClick={() => confirm('deleteLeave', l.id)}>Remove</Button>))}</>, l.id))}</Table> : <Empty>No Leave Requests. Use New Leave Request to file one.</Empty>}</Card>{creditsBlock}</div> :
                 <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open('overtime')}>Add Overtime</Button>}>Overtime and CTO</CardTitle><p className="px-5 py-3 text-sm text-muted">Overtime is paid back as Compensatory Time-Off, not cash. Sample rule: 1 hour of overtime earns 1.25 hours of CTO (÷ 8 hours per day).</p>{overtime.length ? <Table headers={['Employee', 'Date', 'Hours', 'CTO earned (days)', 'Status', 'Action']}>{overtime.map(o => tableRow(<>{cell(<EmployeeIdentity employee={employee(o.empId)} />)}{cell(fd(o.date))}{cell(o.hours)}{cell(o.cto.toFixed(2))}{cell(<Badge>{o.status}</Badge>)}{cell(o.status === 'Pending' ? rowActions(<Button size="small" onClick={() => doAction('approveOt', o.id)}>Approve</Button>, <Button size="small" onClick={() => doAction('rejectOt', o.id)}>Reject</Button>) : null)}</>, o.id))}</Table> : <Empty>No overtime filed yet.</Empty>}</Card>}
         </>;
@@ -1337,11 +1368,11 @@ export default function App() {
         const periodLocked = db.periodStatus[period.id] === 'Finalized';
         const disableActions = periodOpen || periodLocked;
         return <><PageTop title="Daily time record" subtitle="Enter employees’ daily time entries after each 15-day period" actions={<Button tone="primary" disabled={disableActions} onClick={() => open('dtr')}>Add DTR</Button>} />
-            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2"><Select className="sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setDtrPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /><span className="text-sm text-muted">Working Days: <b className="text-ink">{workingDays}</b></span></div>
+            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2"><span className="inline-flex items-center gap-2 text-sm text-muted"><CalendarDays aria-hidden="true" className="h-4 w-4" />Pay period</span><Select aria-label="DTR pay period" className="sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setDtrPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /><span className="text-sm text-muted">Working Days: <b className="text-ink">{workingDays}</b></span></div>
             {periodOpen && <div className="mb-5"><Notice>This 15-day period is still in progress. Enter DTRs after {fd(period.end)} so each scheduled workday can be recorded.</Notice></div>}
             {periodLocked && <div className="mb-5"><Notice kind="warning">This payroll period is finalized. Its DTR records are locked.</Notice></div>}
             <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-5"><Stat label="Daily details entered" value={`${dailyComplete} of ${recorded.length}`} hint="Summary-only records need conversion" /><Stat label="Summary-only records" value={summaryOnly} hint="No dates or clock times saved" /><Stat label="Days absent" value={absentTotal} hint="Deducted in payroll" /><Stat label="Late" value={lateText(lateTotal)} hint="Deducted using the CSC table" /><Stat label="Missing for payroll" value={payrollMissing} hint="Complete daily DTR before processing" /></div>
-            <Card><Table headers={['Employee', 'Days Present', 'Days Absent', 'Late', 'Late (days)', 'Daily detail', 'Status', 'Action']}>{rows.map(({ e, record }) => {
+            <Card><CardTitle>Daily attendance records</CardTitle><Table headers={['Employee', 'Days Present', 'Days Absent', 'Late', 'Late (days)', 'Daily detail', 'Status', 'Action']}>{rows.map(({ e, record }) => {
                 const hasDetails = Boolean(record?.days?.length === workingDays);
                 return tableRow(<>{cell(<EmployeeIdentity employee={e} />, 'min-w-[180px]')}{cell(record ? record.present : '—')}{cell(record ? record.absent : '—')}{cell(record ? lateText(record.lateMin) : '—')}{cell(record ? cscLateDays(record.lateMin).toFixed(3) : '—')}{cell(record ? hasDetails ? `${record.days.length} workdays` : 'Summary only' : '—')}{cell(<Badge>{dtrStatus(record)}</Badge>)}{cell(record ? rowActions(<Button size="small" disabled={disableActions} onClick={() => open('dtr', record.id)}>Edit DTR</Button>, admins && <Button size="small" disabled={disableActions} onClick={() => confirm('deleteDtr', record.id)}>Remove</Button>) : <Button size="small" disabled={disableActions} onClick={() => open('dtr', undefined, { empId: e.id })}>Enter DTR</Button>)}</>, e.id);
             })}</Table></Card>
@@ -1408,7 +1439,7 @@ export default function App() {
         const lateText = (m) => `${Math.floor(m / 60)} h ${m % 60} m`;
         const periodic = reportTab === 'attendance' || reportTab === 'payroll';
         const headcountData = reportTab === 'headcount' ? reportHeadcount(db) : null;
-        let report;
+        let report, reportMetrics = [];
         if (headcountData) {
             const filteredRows = headcountData.rows
                 .filter(row => !headcountDepartment || row.dept === headcountDepartment)
@@ -1431,26 +1462,46 @@ export default function App() {
                         ? null
                         : ['Total / Average', headcountData.totals.active, headcountData.totals.inactive, headcountData.totals.total, fm(headcountData.totals.avgRate)],
             };
+            reportMetrics = [
+                { label: 'Total Active Employees', value: headcountData.totals.active, hint: <Badge>Active</Badge>, icon: Users, iconTone: 'bg-blue-50 text-blue-700' },
+                { label: 'Inactive Employees', value: headcountData.totals.inactive, hint: <Badge>Inactive</Badge>, icon: CircleAlert, iconTone: 'bg-slate-100 text-slate-600' },
+                { label: 'Reporting Departments', value: headcountData.rows.length, icon: Building2, iconTone: 'bg-slate-100 text-slate-600' },
+                { label: 'Overall Average Monthly Rate', value: fm(headcountData.totals.avgRate), icon: CircleDollarSign, iconTone: 'bg-slate-100 text-slate-600' },
+            ];
         }
         else if (reportTab === 'leave') {
             const active = employees.filter(e => e.status === 'Active');
+            const leaveCredits = active.flatMap(e => credits(e.id)).filter(credit => credit.eligible);
+            const pendingRequests = db.leaves.filter(leave => leave.status === 'Pending').length;
+            reportMetrics = [
+                { label: 'Active Employees', value: active.length, icon: Users, iconTone: 'bg-blue-50 text-blue-700' },
+                { label: 'Eligible for VL / SL', value: active.filter(e => isPermanentEmployee(db, e.id)).length, icon: CheckCircle, iconTone: 'bg-emerald-100 text-emerald-700' },
+                { label: 'Pending Requests', value: pendingRequests, icon: CalendarCheck, iconTone: 'bg-amber-100 text-amber-700' },
+                { label: 'Remaining Leave Days', value: r2(leaveCredits.reduce((sum, credit) => sum + credit.remaining, 0)), icon: CalendarCheck, iconTone: 'bg-blue-100 text-blue-700' },
+            ];
             const rows = active.map(e => [ename(e), get('departments', e.deptId)?.name ?? 'No department', ...credits(e.id).map(c => c.accrualType && !c.eligible ? 'Not eligible' : c.accrualType && !c.configured ? 'Not set' : c.remaining)]);
             report = { title: 'Leave balances', note: '"Not eligible" indicates the employee is not Permanent; "Not set" means an eligible employee’s verified opening balance has not been entered.', headers: ['Employee', 'Department', ...db.leaveTypes.map(t => t.name)], rows };
         }
         else if (reportTab === 'attendance') {
             const { rows, totals } = reportAttendance(db, period.id);
+            reportMetrics = [
+                { label: 'Active Employees', value: totals.employees, icon: Users, iconTone: 'bg-blue-50 text-blue-700' },
+                { label: 'DTR Recorded', value: totals.recorded, icon: CheckCircle, iconTone: 'bg-emerald-100 text-emerald-700' },
+                { label: 'Days Absent', value: totals.absent, icon: CircleAlert, iconTone: 'bg-red-100 text-red-700' },
+                { label: 'Late', value: lateText(totals.lateMin), icon: Clock, iconTone: 'bg-amber-100 text-amber-700' },
+            ];
             report = { title: 'Attendance by department', note: `Daily time records for ${period.label}.`, headers: ['Department', 'Active employees', 'DTR recorded', 'Days present', 'Days absent', 'Late'], rows: rows.map(r => [r.dept, r.employees, r.recorded, r.present, r.absent, lateText(r.lateMin)]), foot: ['All departments', totals.employees, totals.recorded, totals.present, totals.absent, lateText(totals.lateMin)] };
         }
         else {
             const { rows, totals } = reportPayroll(db, period.id);
+            reportMetrics = [
+                { label: 'Payroll Records', value: totals.employees, icon: Users, iconTone: 'bg-blue-50 text-blue-700' },
+                { label: 'Total Gross', value: fm(totals.gross), icon: Briefcase, iconTone: 'bg-blue-100 text-blue-700' },
+                { label: 'Total Deductions', value: fm(totals.deductions), icon: CircleAlert, iconTone: 'bg-red-100 text-red-700' },
+                { label: 'Total Net Pay', value: fm(totals.net), icon: WalletCards, iconTone: 'bg-emerald-100 text-emerald-700' },
+            ];
             report = { title: 'Payroll by department', note: `Processed payroll for ${period.label}.`, headers: ['Department', 'Employees', 'Gross pay', 'Deductions', 'Net pay'], rows: rows.map(r => [r.dept, r.employees, fm(r.gross), fm(r.deductions), fm(r.net)]), foot: ['All departments', totals.employees, fm(totals.gross), fm(totals.deductions), fm(totals.net)] };
         }
-        const reportMetrics = headcountData ? [
-            { label: 'Total Active Employees', value: headcountData.totals.active, hint: 'Active', icon: Users, tone: 'bg-blue-50 text-blue-700' },
-            { label: 'Inactive Employees', value: headcountData.totals.inactive, hint: 'Inactive', icon: CircleAlert, tone: 'bg-slate-100 text-slate-600' },
-            { label: 'Reporting Departments', value: headcountData.rows.length, hint: '', icon: Building2, tone: 'bg-slate-100 text-slate-600' },
-            { label: 'Overall Average Monthly Rate', value: fm(headcountData.totals.avgRate), hint: '', icon: CircleDollarSign, tone: 'bg-slate-100 text-slate-600' },
-        ] : [];
         const tableHeaders = headcountData
             ? [
                 'Department',
@@ -1482,22 +1533,9 @@ export default function App() {
                 ['payroll', <span className="inline-flex items-center gap-2"><WalletCards aria-hidden="true" className="h-4 w-4" />Payroll</span>],
             ]} value={reportTab} onChange={setReportTab} />
             {reportMetrics.length > 0 && <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {reportMetrics.map(({ label, value, hint, icon: Icon, tone }) => (
-                    <Card className="min-w-0 px-4 py-4 shadow-card" key={label}>
-                        <div className="flex items-start justify-between gap-3">
-                            <div>
-                                <div className="text-sm text-muted">{label}</div>
-                                <div className="mt-1 text-2xl font-bold tracking-tight">{value}</div>
-                                {hint && <div className="mt-1"><Badge>{hint}</Badge></div>}
-                            </div>
-                            <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${tone}`}>
-                                <Icon aria-hidden="true" className="h-4 w-4" />
-                            </span>
-                        </div>
-                    </Card>
-                ))}
+                {reportMetrics.map(metric => <Stat {...metric} key={metric.label} />)}
             </div>}
-            {periodic && <div className="mb-4"><Select className="sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setReportPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /></div>}
+            {periodic && <div className="mb-4 flex flex-wrap items-center gap-2"><span className="inline-flex items-center gap-2 text-sm text-muted"><CalendarDays aria-hidden="true" className="h-4 w-4" />Pay period</span><Select aria-label="Report pay period" className="sm:w-auto sm:min-w-[280px]" value={period.id} onChange={(ev) => setReportPeriod(ev.target.value)} options={periods().map(p => [p.id, `Period: ${p.label}`])} /></div>}
             <Card>
                 <CardTitle action={headcountData && <div className="flex flex-wrap items-center gap-2">
                     <div className="flex items-center gap-2"><Filter aria-hidden="true" className="h-4 w-4 text-muted" /><Select aria-label="Filter by department" className="sm:w-auto sm:min-w-[180px]" value={headcountDepartment} onChange={event => setHeadcountDepartment(event.target.value)} options={[['', 'All Departments'], ...headcountData.rows.map(row => [row.dept, row.dept])]} /></div>
@@ -1565,7 +1603,11 @@ export default function App() {
     };
     const settingsPage = () => {
         const accountView = page === 'account';
-        const tabs = accountView ? [] : [['ref', 'Reference data'], ['audit', 'Audit log'], ['data', 'Data']];
+        const tabs = accountView ? [] : [
+            ['ref', <span className="inline-flex items-center gap-2"><Database aria-hidden="true" className="h-4 w-4" />Reference data</span>],
+            ['audit', <span className="inline-flex items-center gap-2"><ScrollText aria-hidden="true" className="h-4 w-4" />Audit log</span>],
+            ['data', <span className="inline-flex items-center gap-2"><Database aria-hidden="true" className="h-4 w-4" />Data</span>],
+        ];
         return <><PageTop title={accountView ? 'Account' : 'Settings'} subtitle={accountView ? 'Profile, password and account access' : 'Reference data, audit log and backups'} actions={<Button onClick={() => confirm('logout')}>Sign out</Button>} />{tabs.length > 0 && <Tabs items={tabs} value={settingsTab} onChange={setSettingsTab} />}
             {(accountView || settingsTab === 'account') && accountSettings()}
             {!accountView && settingsTab === 'ref' && <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">

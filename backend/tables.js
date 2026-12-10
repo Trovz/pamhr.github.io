@@ -25,7 +25,14 @@ export const TABLES = {
     },
     docs: { cols: { empId: int(true), type: text(true, 255), date: date() }, perms: { create: BOTH, update: BOTH, delete: only } },
     education: { cols: { empId: int(true), level: text(false, 255), school: text(false, 255), course: text(false, 255), year: text(false, 20) }, perms: { create: BOTH, update: BOTH, delete: only } },
-    eligibility: { cols: { empId: int(true), name: text(false, 255), rating: text(false, 100), date: date(), license: text(false, 100) }, perms: { create: BOTH, update: BOTH, delete: only } },
+    eligibility: {
+        cols: {
+            empId: int(true), name: text(false, 255), rating: text(false, 100), date: date(), place: text(false, 255),
+            license: text(false, 100), licenseDate: date(), notApplicable: { t: 'bool', req: false },
+            documentPath: text(false, 512), documentName: text(false, 255), documentMime: text(false, 100),
+        },
+        perms: { create: BOTH, update: BOTH, delete: only },
+    },
     experience: { cols: { empId: int(true), agency: text(false, 255), position: text(false, 255), from: date(), to: date() }, perms: { create: BOTH, update: BOTH, delete: only } },
     promotions: { cols: { empId: int(true), date: date(), oldPos: text(false, 255), newPos: text(false, 255), oldSg: text(false, 50), newSg: text(false, 50) }, perms: { create: BOTH, update: BOTH, delete: only } },
     leaveTypes: { cols: { name: text(true, 255), annual: real() }, perms: { create: only, update: only, delete: only } },
@@ -55,5 +62,5 @@ export const ALL_COLUMNS = {
 };
 
 export const STATE_ORDER = Object.keys(TABLES);
-export const BOOLEAN_COLUMNS = { employees: ['rhu'] };
+export const BOOLEAN_COLUMNS = { employees: ['rhu'], eligibility: ['notApplicable'] };
 export const JSON_COLUMNS = { dtr: ['days'], payroll: ['items'] };

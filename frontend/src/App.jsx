@@ -29,6 +29,14 @@ const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const personNamePattern = /^[\p{L}\p{M}]+(?:[ .'-][\p{L}\p{M}]+)*\.?$/u;
 const middleInitialPattern = /^\p{L}\.?$/u;
+const ELIGIBILITY_FILE_BUCKET = 'pamhr-eligibility-files';
+const ELIGIBILITY_FILE_MAX_BYTES = 5 * 1024 * 1024;
+const ELIGIBILITY_FILE_TYPES = {
+    '.pdf': 'application/pdf',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+};
 const sanitizePersonName = (event) => {
     event.currentTarget.value = event.currentTarget.value.replace(/[^\p{L}\p{M} .'-]/gu, '');
 };
@@ -215,6 +223,7 @@ export default function App() {
     const [payrollId, setPayrollId] = useState(null);
     const [settingsTab, setSettingsTab] = useState('ref');
     const [modal, setModal] = useState(null);
+    const [eligibilityNotApplicable, setEligibilityNotApplicable] = useState(false);
     const [loginError, setLoginError] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [passwordVisibility, setPasswordVisibility] = useState({});
@@ -474,6 +483,8 @@ export default function App() {
         setPreview(null);
         if (type === 'leave')
             setLeaveRequestEmployeeId(employees.find(e => e.status === 'Active')?.id ?? employees[0]?.id ?? null);
+        if (type === 'eligibility')
+            setEligibilityNotApplicable(Boolean(db?.eligibility.some(row => row.empId === id && row.notApplicable)));
         setModal({ type, id, extra });
     };
     const confirm = (action, id) => open('confirm', id, action);
@@ -795,14 +806,92 @@ export default function App() {
             notify('Document added', name);
             return;
         }
-        if (['education', 'eligibility', 'experience'].includes(type || '')) {
+        if (type === 'eligibility') {
+            const notApplicable = f.notApplicable === 'Yes';
+            const existing = db.eligibility.filter(row => row.empId === id);
+            if (notApplicable) {
+                if (existing.some(row => !row.notApplicable))
+                    return notify('Eligibility records exist', 'Remove existing eligibility records before marking this employee as having no civil service eligibility.', true);
+                if (existing.some(row => row.notApplicable)) {
+                    setModal(null);
+                    return notify('Already marked', 'This employee is already marked as having no civil service eligibility.');
+                }
+                update(copy => {
+                    copy.eligibility.push({
+                        id: nid(copy.eligibility),
+                        empId: id,
+                        name: 'Not Applicable / No Civil Service Eligibility',
+                        rating: null,
+                        date: null,
+                        place: null,
+                        license: null,
+                        licenseDate: null,
+                        notApplicable: true,
+                        documentPath: null,
+                        documentName: null,
+                        documentMime: null,
+                    });
+                    log(copy, 'Marked civil service eligibility not applicable', 'Eligibility', empName(id));
+                });
+                setModal(null);
+                notify('Eligibility updated', 'Marked as not applicable.');
+                return;
+            }
+            const eligibilityName = String(f.name || '').trim();
+            if (!eligibilityName)
+                return notify('Eligibility title required', 'Enter the eligibility title or type.', true);
+
+            const file = form.elements.namedItem('supportingDocument')?.files?.[0];
+            let documentPath = null, documentMime = null;
+            if (file) {
+                const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+                documentMime = ELIGIBILITY_FILE_TYPES[extension];
+                if (!documentMime || (file.type && file.type !== documentMime))
+                    return notify('Unsupported document', 'Upload a PDF, JPG, or PNG file.', true);
+                if (file.size > ELIGIBILITY_FILE_MAX_BYTES)
+                    return notify('Document is too large', 'Supporting documents must be 5 MB or smaller.', true);
+                const safeFileName = file.name.replace(/[^A-Za-z0-9._-]/g, '_').slice(-120) || 'eligibility-document';
+                documentPath = `${id}/${crypto.randomUUID()}-${safeFileName}`;
+                const { error } = await supabase.storage.from(ELIGIBILITY_FILE_BUCKET).upload(documentPath, file, {
+                    contentType: documentMime,
+                    upsert: false,
+                });
+                if (error)
+                    return notify('Document upload failed', error.message, true);
+            }
+
+            const newRow = {
+                empId: id,
+                name: eligibilityName,
+                rating: String(f.rating || '').trim() || null,
+                date: f.date || null,
+                place: String(f.place || '').trim() || null,
+                license: String(f.license || '').trim() || null,
+                licenseDate: f.licenseDate || null,
+                notApplicable: false,
+                documentPath,
+                documentName: file?.name || null,
+                documentMime,
+            };
+            update(copy => {
+                const notApplicableRow = copy.eligibility.find(row => row.empId === id && row.notApplicable);
+                if (notApplicableRow)
+                    Object.assign(notApplicableRow, newRow);
+                else
+                    copy.eligibility.push({ id: nid(copy.eligibility), ...newRow });
+                log(copy, 'Added civil service eligibility', 'Eligibility', `${empName(id)} · ${newRow.name}`);
+            });
+            setModal(null);
+            notify('Eligibility added', newRow.name);
+            return;
+        }
+        if (['education', 'experience'].includes(type || '')) {
             if (type === 'experience' && f.to < f.from)
                 return notify('Check the dates', 'The end date is before the start date.', true);
-            const table = type === 'education' ? 'education' : type === 'eligibility' ? 'eligibility' : 'experience';
+            const table = type === 'education' ? 'education' : 'experience';
             update(copy => {
                 const row = type === 'education' ? { empId: id, level: f.level, school: f.school, course: f.course || '—', year: f.year || '—' } :
-                    type === 'eligibility' ? { empId: id, name: f.name, rating: f.rating || '—', date: f.date, license: f.license } :
-                        { empId: id, agency: f.agency, position: f.position, from: f.from, to: f.to };
+                    { empId: id, agency: f.agency, position: f.position, from: f.from, to: f.to };
                 copy[table].push({ id: nid(copy[table]), ...row });
                 log(copy, `Added ${table}`, table, f.school || f.name || f.agency);
             });
@@ -853,6 +942,14 @@ export default function App() {
                 setModal(null);
                 notify('Employee has finalized payroll', 'Records in a finalized period cannot be removed. Set the employee to Inactive instead.', true);
                 return;
+            }
+            const eligibilityPaths = db.eligibility
+                .filter(row => row.empId === e.id && row.documentPath)
+                .map(row => row.documentPath);
+            if (eligibilityPaths.length) {
+                const { error } = await supabase.storage.from(ELIGIBILITY_FILE_BUCKET).remove(eligibilityPaths);
+                if (error)
+                    return notify('Could not remove eligibility documents', error.message, true);
             }
             update(copy => {
                 const leaveIds = new Set(copy.leaves.filter(l => l.empId === e.id).map(l => l.id));
@@ -930,6 +1027,11 @@ export default function App() {
             if (!onlyAdmin('remove records'))
                 return;
             const table = modal?.extra || '', row = db[table]?.find((x) => x.id === id);
+            if (table === 'eligibility' && row?.documentPath) {
+                const { error } = await supabase.storage.from(ELIGIBILITY_FILE_BUCKET).remove([row.documentPath]);
+                if (error)
+                    return notify('Could not remove supporting document', error.message, true);
+            }
             if (row)
                 update(copy => { copy[table] = copy[table].filter((x) => x.id !== id); log(copy, 'Removed record', table); });
             setModal(null);
@@ -1013,6 +1115,24 @@ export default function App() {
             }
             setModal(null);
             go('dashboard');
+        }
+    };
+    const downloadEligibilityDocument = async (row) => {
+        try {
+            const { data, error } = await supabase.storage.from(ELIGIBILITY_FILE_BUCKET).download(row.documentPath);
+            if (error)
+                return notify('Could not download supporting document', error.message, true);
+            const url = URL.createObjectURL(data);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = row.documentName || 'eligibility-document';
+            document.body.append(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        catch (error) {
+            notify('Could not download supporting document', getErrorMessage(error, 'The request failed.'), true);
         }
     };
     const employeeOptions = (includeInactive = true) => employees.filter(e => includeInactive || e.status !== 'Inactive').map(e => [e.id, ename(e)]);
@@ -1107,8 +1227,33 @@ export default function App() {
             const rows = [...DOC_TYPES.map(type => own.find(d => d.type === type) || { type, date: null }), ...own.filter(d => !DOC_TYPES.includes(d.type))];
             body = <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open('addDoc', e.id)}>Add Document</Button>}><span className="inline-flex items-center gap-2"><FolderOpen aria-hidden="true" className="h-4 w-4 text-brand" />201 File Documents</span></CardTitle><Table headers={['Document', 'Status', 'Date filed', 'Action']}>{rows.map(d => tableRow(<>{cell(d.type)}{cell(<Badge>{d.date ? 'On file' : 'Missing'}</Badge>)}{cell(fd(d.date))}{cell(<span className="inline-flex gap-2"><Button size="small" onClick={() => open('doc', e.id, d.type)}>{d.date ? 'Mark missing' : 'Mark as filed today'}</Button>{admins && !DOC_TYPES.includes(d.type) && <Button size="small" onClick={() => open('removeRecord', d.id, 'docs')}>Remove</Button>}</span>)}</>, d.type))}</Table></Card>;
         }
-        else if (profileTab === 'edu' || profileTab === 'elig' || profileTab === 'work') {
-            const configs = { edu: ['Education', 'education', ['Level', 'School', 'Course', 'Year graduated'], ['level', 'school', 'course', 'year']], elig: ['Eligibility', 'eligibility', ['Examination / license', 'Rating', 'Exam date', 'License no.'], ['name', 'rating', 'date', 'license']], work: ['Work experience', 'experience', ['Agency', 'Position', 'From', 'To'], ['agency', 'position', 'from', 'to']] };
+        else if (profileTab === 'elig') {
+            const rows = db.eligibility.filter(row => row.empId === e.id);
+            const notApplicableRow = rows.find(row => row.notApplicable);
+            body = <Card>
+                <CardTitle action={<Button tone="primary" size="small" onClick={() => open('eligibility', e.id)}>Add Another Eligibility</Button>}>Civil Service Eligibility</CardTitle>
+                {notApplicableRow
+                    ? <div className="flex flex-wrap items-center justify-between gap-3 p-5"><p>Not Applicable / No Civil Service Eligibility</p>{admins && <Button size="small" onClick={() => open('removeRecord', notApplicableRow.id, 'eligibility')}>Remove</Button>}</div>
+                    : rows.length
+                        ? <Table headers={['Eligibility Title / Type', 'Rating', 'Exam / Conferment Date', 'Place', 'License Number', 'License Validity', 'Supporting Document', 'Action']}>
+                            {rows.map(row => tableRow(<>
+                                {cell(row.name || '—')}
+                                {cell(row.rating || '—')}
+                                {cell(fd(row.date))}
+                                {cell(row.place || '—')}
+                                {cell(row.license || '—')}
+                                {cell(fd(row.licenseDate))}
+                                {cell(row.documentPath
+                                    ? <Button size="small" onClick={() => downloadEligibilityDocument(row)}>Download</Button>
+                                    : '—')}
+                                {cell(admins && <Button size="small" onClick={() => open('removeRecord', row.id, 'eligibility')}>Remove</Button>)}
+                            </>, row.id))}
+                        </Table>
+                        : <Empty>No civil service eligibility records yet.</Empty>}
+            </Card>;
+        }
+        else if (profileTab === 'edu' || profileTab === 'work') {
+            const configs = { edu: ['Education', 'education', ['Level', 'School', 'Course', 'Year graduated'], ['level', 'school', 'course', 'year']], work: ['Work experience', 'experience', ['Agency', 'Position', 'From', 'To'], ['agency', 'position', 'from', 'to']] };
             const [title, tableName, headers, keys] = configs[profileTab], rows = db[tableName].filter((x) => x.empId === e.id);
             body = <Card><CardTitle action={<Button tone="primary" size="small" onClick={() => open(tableName, e.id)}>Add</Button>}>{title}</CardTitle>{rows.length ? <Table headers={[...headers, 'Action']}>{rows.map((r) => tableRow(<>{keys.map((key) => cell(key === 'date' || key === 'from' || key === 'to' ? fd(r[key]) : r[key] || '—', 'whitespace-nowrap'))}{cell(admins && <Button size="small" onClick={() => open('removeRecord', r.id, tableName)}>Remove</Button>)}</>, r.id))}</Table> : <Empty>{`No ${title.toLowerCase()} records yet.`}</Empty>}</Card>;
         }
@@ -1535,8 +1680,36 @@ export default function App() {
                 content = form('education', <><Field label="Level"><Select name="level" value="College" options={options(['Elementary', 'Secondary', 'Vocational', 'College', 'Graduate Studies'])} /></Field><Field label="School" required><Input name="school" required /></Field><Field label="Course / degree"><Input name="course" /></Field><Field label="Year graduated"><Input name="year" maxLength={4} /></Field></>, 'Add education');
                 break;
             case 'eligibility':
-                title = 'Add eligibility';
-                content = form('eligibility', <><Field label="Examination or license" required><Input name="name" required /></Field><Field label="Rating"><Input name="rating" /></Field><Field label="Exam date"><Input name="date" type="date" /></Field><Field label="License no."><Input name="license" /></Field></>, 'Add eligibility');
+                title = 'Civil Service Eligibility';
+                subtitle = 'Record one eligibility at a time; upload its supporting certificate if available.';
+                content = form('eligibility', <>
+                    <Label className="flex items-center gap-2 text-sm font-medium">
+                        <Checkbox checked={eligibilityNotApplicable} onCheckedChange={checked => setEligibilityNotApplicable(checked === true)} />
+                        <span>Not Applicable / No Civil Service Eligibility</span>
+                    </Label>
+                    <input type="hidden" name="notApplicable" value={eligibilityNotApplicable ? 'Yes' : 'No'} />
+                    {!eligibilityNotApplicable && <>
+                        <Field label="Eligibility Title / Type" required>
+                            <Input name="name" list="civil-service-eligibility-types" placeholder="Select or enter an eligibility" required />
+                            <datalist id="civil-service-eligibility-types">
+                                {['CES', 'CSEE', 'Career Service Professional', 'Career Service Subprofessional', 'RA 1080 - Board/Bar', 'PD 907 - Honor Graduate', 'Barangay Official', 'Under Special Laws', 'Category II Eligibility', 'Category IV Eligibility'].map(typeName => <option value={typeName} key={typeName} />)}
+                            </datalist>
+                        </Field>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field label="Rating (enter N/A if non-exam)"><Input name="rating" placeholder="e.g., 82.40 or N/A" /></Field>
+                            <Field label="Date of examination / conferment"><Input name="date" type="date" /></Field>
+                        </div>
+                        <Field label="Place of examination / conferment"><Input name="place" placeholder="City, municipality, or testing center" /></Field>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field label="License number (if applicable)"><Input name="license" /></Field>
+                            <Field label="License validity date (if applicable)"><Input name="licenseDate" type="date" /></Field>
+                        </div>
+                        <Field label="Supporting document (PDF, JPG, or PNG)">
+                            <Input name="supportingDocument" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" />
+                        </Field>
+                        <Notice>Files must be 5 MB or smaller. Uploaded certificates are visible to signed-in HR users and Administrators.</Notice>
+                    </>}
+                </>, 'Save eligibility');
                 break;
             case 'experience':
                 title = 'Add work experience';

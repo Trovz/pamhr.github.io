@@ -2,6 +2,26 @@ import { describe, expect, it, vi } from 'vitest';
 import { dbSettings, fromDb, rows, toDb } from './db.js';
 
 describe('PostgreSQL query compatibility', () => {
+    it('round-trips civil service eligibility fields and not-applicable status', () => {
+        const row = {
+            empId: 3,
+            name: 'Career Service Professional',
+            rating: 'N/A',
+            date: '2027-01-31',
+            place: 'Pamplona, Camarines Sur',
+            license: '12345',
+            licenseDate: '2027-01-31',
+            notApplicable: false,
+            documentPath: '3/file.pdf',
+            documentName: 'certificate.pdf',
+            documentMime: 'application/pdf',
+        };
+        const stored = toDb('eligibility', row);
+
+        expect(fromDb('eligibility', stored)).toMatchObject(row);
+        expect(fromDb('eligibility', toDb('eligibility', { notApplicable: true })).notApplicable).toBe(true);
+    });
+
     it('round-trips JSON DTR day details', () => {
         const days = [{ date: '2026-11-03', status: 'Present', amIn: '08:05' }];
         const stored = toDb('dtr', { days });

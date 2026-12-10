@@ -69,6 +69,13 @@ export const mins = (t) => {
 export const nid = (a) => a.reduce((m, x) => Math.max(m, x.id || 0), 0) + 1;
 export const ename = (e) => e ? `${e.first} ${e.mi ? e.mi + '. ' : ''}${e.last}` : '(removed)';
 export const ini = (e) => (e.first[0] + e.last[0]).toUpperCase();
+export function compareEmployeesByLastName(a, b) {
+    return String(a?.last || '').localeCompare(String(b?.last || ''), 'en', { sensitivity: 'base' })
+        || String(a?.first || '').localeCompare(String(b?.first || ''), 'en', { sensitivity: 'base' })
+        || String(a?.mi || '').localeCompare(String(b?.mi || ''), 'en', { sensitivity: 'base' })
+        || (Number(a?.id) || 0) - (Number(b?.id) || 0);
+}
+export const sortEmployeesByLastName = (employees) => [...employees].sort(compareEmployeesByLastName);
 export const sgName = (db, id) => { const s = db.salaryGrades.find(x => x.id === id); return s ? `SG-${s.grade} · Step ${s.step}` : '—'; };
 export const isAnnualLeaveType = (name) => ['Vacation Leave', 'Sick Leave'].includes(name);
 export function isPermanentEmployee(db, employeeId) {

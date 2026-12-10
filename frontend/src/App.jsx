@@ -24,7 +24,7 @@ import {
 } from './components/ui/table';
 import { Tabs as ShadTabs, TabsList, TabsTrigger } from './components/ui/tabs';
 import { Textarea } from './components/ui/textarea';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, cscLateDays, dtrStatus, DOC_TYPES, ename, employeeMayUseLeaveType, fd, fm, fm0, fdr, ini, calcLeaveAccrual, isAnnualLeaveType, isPermanentEmployee, NAV, nid, periodById, periods, currentPeriodId, r2, resetIneligibleAnnualLeaveCredits, sgName, todayISO, workdays, } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, cscLateDays, compareEmployeesByLastName, dtrStatus, DOC_TYPES, ename, employeeMayUseLeaveType, fd, fm, fm0, fdr, ini, calcLeaveAccrual, isAnnualLeaveType, isPermanentEmployee, NAV, nid, periodById, periods, currentPeriodId, r2, resetIneligibleAnnualLeaveCredits, sgName, sortEmployeesByLastName, todayISO, workdays, } from './domain';
 import { diffAppState, loadAppState, saveAppChanges, updateAppUserRole, supabase } from './data/supabase';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -218,7 +218,7 @@ export default function App() {
     const togglePasswordVisibility = (field) => setPasswordVisibility(visible => ({ ...visible, [field]: !visible[field] }));
     const activeUser = user && db?.users.find(u => u.id === user.id);
     const admins = activeUser?.role === 'Administrator';
-    const employees = db?.employees || [];
+    const employees = sortEmployeesByLastName(db?.employees || []);
     const employee = (id) => db.employees.find(e => e.id == id);
     const empName = (id) => ename(employee(id));
     const dedNames = (db?.dedTypes || []).map(t => t.name);
@@ -1121,7 +1121,7 @@ export default function App() {
         </>;
     };
     const payrollPage = () => {
-        const period = periodById(payPeriod) || periods()[0], records = db.payroll.filter(r => r.periodId === period.id);
+        const period = periodById(payPeriod) || periods()[0], records = db.payroll.filter(r => r.periodId === period.id).sort((a, b) => compareEmployeesByLastName(employee(a.empId), employee(b.empId)));
         const missingDtr = missingDtrEmployees(db, period.id);
         const missingPayroll = employees.filter(e => e.status === 'Active' && !records.some(r => r.empId === e.id));
         const payrollWithoutDtr = records.filter(r => !db.dtr.some(d => d.empId === r.empId && d.periodId === period.id));

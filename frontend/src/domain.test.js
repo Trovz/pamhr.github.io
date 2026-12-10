@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, employeeMayUseLeaveType, isDB, isPermanentEmployee, migrateDtr, mins, periodById, periodForDate, currentPeriodId, periods, r2, resetIneligibleAnnualLeaveCredits, seed, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan, missingDtrEmployees } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, compareEmployeesByLastName, dtrStatus, employeeMayUseLeaveType, isDB, isPermanentEmployee, migrateDtr, mins, periodById, periodForDate, currentPeriodId, periods, r2, resetIneligibleAnnualLeaveCredits, seed, sortEmployeesByLastName, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan, missingDtrEmployees } from './domain';
 
 const emp = (db, id) => db.employees.find((e) => e.id === id);
 
@@ -63,6 +63,20 @@ describe('annual leave eligibility', () => {
     resetIneligibleAnnualLeaveCredits(db, 5);
     expect(jobOrderCredits.every(credit => credit.total === 0 && credit.used === 0 && credit.openingBalance === null && credit.balanceAsOf === null)).toBe(true);
     expect(db.leaves.filter(leave => leave.empId === 5)).toEqual(requestHistory);
+  });
+});
+
+describe('employee name sorting', () => {
+  it('sorts by last name, then first name, without mutating the source array', () => {
+    const employees = [
+      { id: 1, first: 'Rita', last: 'Santos' },
+      { id: 2, first: 'Ana', last: 'dela Cruz' },
+      { id: 3, first: 'Juan', last: 'Santos' },
+    ];
+
+    expect(sortEmployeesByLastName(employees).map(employee => employee.id)).toEqual([2, 3, 1]);
+    expect(employees.map(employee => employee.id)).toEqual([1, 2, 3]);
+    expect(compareEmployeesByLastName(employees[1], employees[0])).toBeLessThan(0);
   });
 });
 

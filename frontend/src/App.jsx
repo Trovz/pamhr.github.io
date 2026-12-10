@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-    BarChart3, Briefcase, CalendarCheck, Check, CheckCircle, CircleAlert, Clock, Copy, Database, Eye, EyeOff, FolderOpen,
+    BarChart3, Briefcase, CalendarCheck, CalendarDays, Check, CheckCircle, CircleAlert, Clock, Copy, Database, Eye, EyeOff, FolderOpen,
     Info, LayoutDashboard, List, Lock, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Pencil, ScrollText, Settings, ShieldCheck,
     Plus, Printer, RefreshCw, RotateCcw, Trash2, TriangleAlert, UserRound, Users, WalletCards, X,
 } from 'lucide-react';
@@ -114,6 +114,12 @@ function Field({ label, name, required, children, className = '' }) {
     return <Label className={classes('grid min-w-0 gap-1.5 text-sm font-medium text-ink', className)}><span>{label}{required && <b className="ml-1 text-danger">*</b>}</span>{children || <Input name={name} required={required} />}</Label>;
 }
 function Input({ className = '', ...props }) { return <ShadInput {...props} className={className} />; }
+function DateInput({ className = '', ...props }) {
+    return <span className="relative block w-full">
+        <CalendarDays className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+        <Input {...props} type="date" className={classes('pl-10', className)} />
+    </span>;
+}
 const emptySelectValue = '__select_empty__';
 function selectItemValue(value) { return String(value ?? '') === '' ? emptySelectValue : String(value); }
 function Select({ name, options, value, required, disabled, className = '', onChange, ...props }) {
@@ -1549,7 +1555,7 @@ export default function App() {
                 subtitle = `${empName(modal.id)}: verified opening balances required`;
                 content = form('leaveAccrual', <>
                     <Notice>Enter HR-verified VL and SL balances as of the selected date. The opening balances must already include approved leave through that date. From then on, the app adds 1.25 days per completed month and deducts approved leave after that date, including the portion of a request that overlaps it. Check service eligibility and any interruptions with HR.</Notice>
-                    <Field label="Opening balance date" required><Input name="balanceAsOf" type="date" max={todayISO()} defaultValue={vl?.balanceAsOf || todayISO()} required /></Field>
+                    <Field label="Opening balance date" required><DateInput name="balanceAsOf" max={todayISO()} defaultValue={vl?.balanceAsOf || todayISO()} required /></Field>
                     <div className="grid gap-3 sm:grid-cols-2"><Field label="Vacation Leave opening balance (days)" required><Input name="vl" type="number" min="0" step="0.01" defaultValue={Number.isFinite(vl?.openingBalance) ? vl.openingBalance : ''} required /></Field><Field label="Sick Leave opening balance (days)" required><Input name="sl" type="number" min="0" step="0.01" defaultValue={Number.isFinite(sl?.openingBalance) ? sl.openingBalance : ''} required /></Field></div>
                     <Notice kind="warning">Do not use the current totals as opening balances. The balance must include approved leave through the selected date; the app will deduct later leave from its retained request records.</Notice>
                 </>, 'Save balances');
@@ -1561,12 +1567,12 @@ export default function App() {
                 const v = e || { first: '', mi: '', last: '', sex: 'Female', civil: 'Single', birth: '', contact: '', email: '', address: 'Pamplona, Camarines Sur', deptId: 1, posId: 1, typeId: 1, sgId: 1, hired: todayISO(), status: 'Active', rhu: false };
                 content = form('employee', <>
                     <div className="grid gap-3 sm:grid-cols-3"><Field label="First name" required><Input name="first" defaultValue={v.first} onInput={sanitizePersonName} required /></Field><Field label="Middle initial" required><Input name="mi" maxLength={2} placeholder="A." defaultValue={v.mi} onInput={sanitizeMiddleInitial} required /></Field><Field label="Last name" required><Input name="last" defaultValue={v.last} onInput={sanitizePersonName} required /></Field></div>
-                    <div className="grid gap-3 sm:grid-cols-3"><Field label="Sex" required><Select name="sex" value={v.sex} options={options(['Female', 'Male'])} required /></Field><Field label="Civil status" required><Select name="civil" value={v.civil} options={options(['Single', 'Married', 'Widowed', 'Separated'])} required /></Field><Field label="Birthdate" required><Input name="birth" type="date" defaultValue={v.birth} required /></Field></div>
+                    <div className="grid gap-3 sm:grid-cols-3"><Field label="Sex" required><Select name="sex" value={v.sex} options={options(['Female', 'Male'])} required /></Field><Field label="Civil status" required><Select name="civil" value={v.civil} options={options(['Single', 'Married', 'Widowed', 'Separated'])} required /></Field><Field label="Birthdate" required><DateInput name="birth" defaultValue={v.birth} required /></Field></div>
                     <div className="grid gap-3 sm:grid-cols-2"><Field label="Contact number" required><Input name="contact" type="tel" inputMode="numeric" pattern="[0-9]{11}" maxLength={11} placeholder="09XXXXXXXXX" title="Enter exactly 11 digits." defaultValue={v.contact} onInput={(event) => { event.currentTarget.value = event.currentTarget.value.replace(/\D/g, '').slice(0, 11); }} required /></Field><Field label="Email" required><Input name="email" type="email" placeholder="name@example.com" defaultValue={v.email} required /></Field></div>
                     <Field label="Address" required><Input name="address" defaultValue={v.address} required /></Field>
                     <div className="grid gap-3 sm:grid-cols-2"><Field label="Department" required><Select name="deptId" value={v.deptId} options={db.departments.map(d => [d.id, d.name])} required /></Field><Field label="Position" required><Select name="posId" value={v.posId} options={db.positions.map(d => [d.id, d.title])} required /></Field></div>
                     <div className="grid gap-3 sm:grid-cols-2"><Field label="Employment type" required><Select name="typeId" value={v.typeId} options={db.types.map(d => [d.id, d.name])} required /></Field><Field label="Salary grade" required><Select name="sgId" value={v.sgId} options={db.salaryGrades.map(s => [s.id, `SG-${s.grade} · Step ${s.step}`])} required /></Field></div>
-                    <div className="grid gap-3 sm:grid-cols-2"><Field label="Date hired" required><Input name="hired" type="date" defaultValue={v.hired} required /></Field><Field label="Status" required><Select name="status" value={v.status} options={options(['Active', 'Inactive'])} required /></Field></div>
+                    <div className="grid gap-3 sm:grid-cols-2"><Field label="Date hired" required><DateInput name="hired" defaultValue={v.hired} required /></Field><Field label="Status" required><Select name="status" value={v.status} options={options(['Active', 'Inactive'])} required /></Field></div>
                     <Field label="Rural Health Unit personnel (receives hazard pay)" required><Select name="rhu" value={v.rhu ? 'Yes' : 'No'} options={options(['Yes', 'No'])} required /></Field>
                 </>, e ? 'Save changes' : 'Add employee');
                 break;
@@ -1579,7 +1585,7 @@ export default function App() {
                     .map(leaveType => [leaveType.id, leaveType.name]);
                 title = 'New leave request';
                 subtitle = 'Enter the employee’s leave details for approval.';
-                content = form('leave', <><Field label="Employee" required><Select name="empId" value={selectedLeaveEmployee?.id} options={leaveEmployeeOptions} onChange={event => { setLeaveRequestEmployeeId(Number(event.target.value)); setPreview(null); }} required /></Field><Field label="Leave type" required><Select key={`leave-types-${selectedLeaveEmployee?.id ?? 'none'}`} name="typeId" options={availableLeaveTypes} required /></Field>{selectedLeaveEmployee && !isPermanentEmployee(db, selectedLeaveEmployee.id) && <Notice kind="warning">Vacation and Sick Leave are available only to Permanent employees.</Notice>}<div className="grid gap-3 sm:grid-cols-2"><Field label="Start date" required><Input name="start" type="date" min={todayISO()} required /></Field><Field label="End date" required><Input name="end" type="date" min={todayISO()} required /></Field></div>
+                content = form('leave', <><Field label="Employee" required><Select name="empId" value={selectedLeaveEmployee?.id} options={leaveEmployeeOptions} onChange={event => { setLeaveRequestEmployeeId(Number(event.target.value)); setPreview(null); }} required /></Field><Field label="Leave type" required><Select key={`leave-types-${selectedLeaveEmployee?.id ?? 'none'}`} name="typeId" options={availableLeaveTypes} required /></Field>{selectedLeaveEmployee && !isPermanentEmployee(db, selectedLeaveEmployee.id) && <Notice kind="warning">Vacation and Sick Leave are available only to Permanent employees.</Notice>}<div className="grid gap-3 sm:grid-cols-2"><Field label="Start date" required><DateInput name="start" min={todayISO()} required /></Field><Field label="End date" required><DateInput name="end" min={todayISO()} required /></Field></div>
                     {preview?.kind === 'leave' ? <Notice kind={preview.count > preview.remaining ? 'warning' : 'info'}><b>{preview.count} working day{preview.count === 1 ? '' : 's'}</b> (weekends and holidays excluded). Remaining {preview.name}: {preview.remaining} days.</Notice> : <Notice>Pick dates to see working days and remaining credits.</Notice>}
                     <Field label="Reason" required><Textarea name="reason" rows={3} required /></Field><Notice>New requests are marked Pending and sent for approval. Leave credits are applied after approval.</Notice></>, 'Add leave request');
                 break;
@@ -1595,7 +1601,7 @@ export default function App() {
             case 'overtime':
                 title = 'Add overtime';
                 subtitle = 'Approved overtime earns compensatory time-off (CTO).';
-                content = form('overtime', <><Field label="Employee" required><Select name="empId" options={employeeOptions(false)} value={3} required /></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="Date worked" required><Input name="date" type="date" defaultValue={todayISO()} required /></Field><Field label="Overtime hours" required><Input name="hours" type="number" min=".5" max="24" step=".5" required /></Field></div><Notice>Sample rule: 1 hour of overtime earns 1.25 hours of CTO. Credit is added once approved.</Notice></>, 'Add overtime');
+                content = form('overtime', <><Field label="Employee" required><Select name="empId" options={employeeOptions(false)} value={3} required /></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="Date worked" required><DateInput name="date" defaultValue={todayISO()} required /></Field><Field label="Overtime hours" required><Input name="hours" type="number" min=".5" max="24" step=".5" required /></Field></div><Notice>Sample rule: 1 hour of overtime earns 1.25 hours of CTO. Credit is added once approved.</Notice></>, 'Add overtime');
                 break;
             case 'dtr': {
                 const record = modal.id ? db.dtr.find(d => d.id === modal.id) : null, lateMin = record?.lateMin ?? 0;
@@ -1674,7 +1680,7 @@ export default function App() {
             case 'promotion':
                 title = 'Record promotion';
                 subtitle = `${ename(e)}: currently ${get('positions', e?.posId)?.title}, ${sgName(db, e?.sgId)}`;
-                content = form('promotion', <><Field label="New position" required><Select name="posId" value={e?.posId} options={db.positions.map(p => [p.id, p.title])} required /></Field><Field label="New salary grade" required><Select name="sgId" value={e?.sgId} options={db.salaryGrades.map(s => [s.id, `SG-${s.grade} · Step ${s.step} — ${fm(s.rate)}`])} required /></Field><Field label="Effective date" required><Input name="date" type="date" defaultValue={todayISO()} required /></Field><Notice>The employee’s position and salary grade are updated, and the change is added to promotion history. Future payroll uses the new rate.</Notice></>, 'Record promotion');
+                content = form('promotion', <><Field label="New position" required><Select name="posId" value={e?.posId} options={db.positions.map(p => [p.id, p.title])} required /></Field><Field label="New salary grade" required><Select name="sgId" value={e?.sgId} options={db.salaryGrades.map(s => [s.id, `SG-${s.grade} · Step ${s.step} — ${fm(s.rate)}`])} required /></Field><Field label="Effective date" required><DateInput name="date" defaultValue={todayISO()} required /></Field><Notice>The employee’s position and salary grade are updated, and the change is added to promotion history. Future payroll uses the new rate.</Notice></>, 'Record promotion');
                 break;
             case 'education':
                 title = 'Add education';
@@ -1698,12 +1704,12 @@ export default function App() {
                         </Field>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <Field label="Rating (enter N/A if non-exam)"><Input name="rating" placeholder="e.g., 82.40 or N/A" /></Field>
-                            <Field label="Date of examination / conferment"><Input name="date" type="date" /></Field>
+                            <Field label="Date of examination / conferment"><DateInput name="date" /></Field>
                         </div>
                         <Field label="Place of examination / conferment"><Input name="place" placeholder="City, municipality, or testing center" /></Field>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <Field label="License number (if applicable)"><Input name="license" /></Field>
-                            <Field label="License validity date (if applicable)"><Input name="licenseDate" type="date" /></Field>
+                            <Field label="License validity date (if applicable)"><DateInput name="licenseDate" /></Field>
                         </div>
                         <Field label="Supporting document (PDF, JPG, or PNG)">
                             <Input name="supportingDocument" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" />
@@ -1714,7 +1720,7 @@ export default function App() {
                 break;
             case 'experience':
                 title = 'Add work experience';
-                content = form('experience', <><Field label="Agency or company" required><Input name="agency" required /></Field><Field label="Position" required><Input name="position" required /></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="From" required><Input name="from" type="date" required /></Field><Field label="To" required><Input name="to" type="date" required /></Field></div></>, 'Add experience');
+                content = form('experience', <><Field label="Agency or company" required><Input name="agency" required /></Field><Field label="Position" required><Input name="position" required /></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="From" required><DateInput name="from" required /></Field><Field label="To" required><DateInput name="to" required /></Field></div></>, 'Add experience');
                 break;
             case 'department':
                 title = 'Add department';
@@ -1726,7 +1732,7 @@ export default function App() {
                 break;
             case 'addDoc':
                 title = 'Add 201 file document';
-                content = form('addDoc', <><Field label="Document name" required><Input name="name" maxLength={255} required /></Field><Field label="Date filed (leave blank if still missing)"><Input name="date" type="date" max={todayISO()} /></Field></>, 'Add document');
+                content = form('addDoc', <><Field label="Document name" required><Input name="name" maxLength={255} required /></Field><Field label="Date filed (leave blank if still missing)"><DateInput name="date" max={todayISO()} /></Field></>, 'Add document');
                 break;
             case 'doc': {
                 const doc = db.docs.find(d => d.empId === modal.id && d.type === modal.extra);
@@ -1740,7 +1746,7 @@ export default function App() {
                 break;
             case 'holiday':
                 title = 'Add holiday';
-                content = form('holiday', <><Field label="Date" required><Input name="date" type="date" required /></Field><Field label="Holiday name" required><Input name="name" required /></Field></>, 'Add holiday');
+                content = form('holiday', <><Field label="Date" required><DateInput name="date" required /></Field><Field label="Holiday name" required><Input name="name" required /></Field></>, 'Add holiday');
                 break;
             case 'removeHoliday':
                 title = 'Remove holiday?';

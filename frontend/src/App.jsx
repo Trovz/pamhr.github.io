@@ -165,7 +165,10 @@ function Notice({ children, kind = 'info', action }) {
     return <ShadAlert className={classes('notice flex items-start gap-3 rounded border p-3 text-sm', `notice-${kind}`)} role={kind === 'info' ? undefined : 'alert'}><Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /><div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3"><AlertDescription className="min-w-0 flex-1">{children}</AlertDescription>{action}</div></ShadAlert>;
 }
 function Badge({ children }) {
-    const tone = ['Approved', 'Finalized', 'Active', 'Present'].includes(children) ? 'border-green-300 bg-green-50 text-green-800' :
+    const tone = children === 'Permanent' ? 'border-blue-300 bg-blue-50 text-blue-900' :
+        children === 'Casual' ? 'border-teal-300 bg-teal-50 text-teal-800' :
+            ['Job Order', 'COS'].includes(children) ? 'border-violet-300 bg-violet-50 text-violet-800' :
+                ['Approved', 'Finalized', 'Active', 'Present'].includes(children) ? 'border-green-300 bg-green-50 text-green-800' :
         ['Pending', 'Processing', 'Late', 'Undertime', 'On Leave', 'Late & Undertime'].includes(children) ? 'border-amber-300 bg-amber-50 text-amber-900' :
             ['Rejected', 'Absent'].includes(children) ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-300 bg-slate-100 text-slate-700';
     return <ShadBadge variant="outline" className={classes('whitespace-nowrap rounded border px-2 py-0.5 text-xs font-semibold', tone)}>{children}</ShadBadge>;

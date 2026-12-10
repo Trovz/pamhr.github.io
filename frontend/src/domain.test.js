@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, isDB, migrateDtr, mins, periodById, periodForDate, currentPeriodId, periods, r2, seed, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan, missingDtrEmployees } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, dtrStatus, employeeMayUseLeaveType, isDB, isPermanentEmployee, migrateDtr, mins, periodById, periodForDate, currentPeriodId, periods, r2, resetIneligibleAnnualLeaveCredits, seed, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan, missingDtrEmployees } from './domain';
 
 const emp = (db, id) => db.employees.find((e) => e.id === id);
 
@@ -33,6 +33,36 @@ describe('periods', () => {
     expect(new Set(list.map((p) => p.id)).size).toBe(list.length);
     expect(list.find((p) => p.id === '2027-02-b').end).toBe('2027-02-28');
     expect(list.find((p) => p.id === '2026-12-b').end).toBe('2026-12-31');
+  });
+});
+
+describe('annual leave eligibility', () => {
+  it('uses the employment type name to identify Permanent employees', () => {
+    const db = seed();
+    expect(isPermanentEmployee(db, 1)).toBe(true);
+    expect(isPermanentEmployee(db, 4)).toBe(false);
+    expect(isPermanentEmployee(db, 5)).toBe(false);
+    expect(employeeMayUseLeaveType(db, 1, 1)).toBe(true);
+    expect(employeeMayUseLeaveType(db, 4, 1)).toBe(false);
+    expect(employeeMayUseLeaveType(db, 5, 2)).toBe(false);
+    expect(employeeMayUseLeaveType(db, 5, 3)).toBe(true);
+
+    db.types = db.types.map(type => type.name === 'Permanent' ? { ...type, id: 22 } : type);
+    db.employees[0].typeId = 22;
+    expect(isPermanentEmployee(db, 1)).toBe(true);
+  });
+
+  it('starts non-Permanent employees with no VL/SL balance and resets existing balances', () => {
+    const db = seed();
+    const annualLeaveIds = new Set(db.leaveTypes.filter(type => ['Vacation Leave', 'Sick Leave'].includes(type.name)).map(type => type.id));
+    const jobOrderCredits = db.credits.filter(credit => credit.empId === 5 && annualLeaveIds.has(credit.typeId));
+    const requestHistory = db.leaves.filter(leave => leave.empId === 5);
+    expect(jobOrderCredits.every(credit => credit.total === 0 && credit.used === 0)).toBe(true);
+
+    jobOrderCredits.forEach(credit => Object.assign(credit, { total: 15, used: 4, openingBalance: 10, balanceAsOf: '2026-01-01' }));
+    resetIneligibleAnnualLeaveCredits(db, 5);
+    expect(jobOrderCredits.every(credit => credit.total === 0 && credit.used === 0 && credit.openingBalance === null && credit.balanceAsOf === null)).toBe(true);
+    expect(db.leaves.filter(leave => leave.empId === 5)).toEqual(requestHistory);
   });
 });
 

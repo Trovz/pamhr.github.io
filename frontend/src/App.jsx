@@ -24,7 +24,7 @@ import {
 } from './components/ui/table';
 import { Tabs as ShadTabs, TabsList, TabsTrigger } from './components/ui/tabs';
 import { Textarea } from './components/ui/textarea';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, cscLateDays, dtrStatus, DOC_TYPES, ename, fd, fm, fm0, fdr, ini, calcLeaveAccrual, NAV, nid, periodById, periods, currentPeriodId, r2, sgName, todayISO, workdays, } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, cscLateDays, dtrStatus, DOC_TYPES, ename, employeeMayUseLeaveType, fd, fm, fm0, fdr, ini, calcLeaveAccrual, isAnnualLeaveType, isPermanentEmployee, NAV, nid, periodById, periods, currentPeriodId, r2, resetIneligibleAnnualLeaveCredits, sgName, todayISO, workdays, } from './domain';
 import { diffAppState, loadAppState, saveAppChanges, updateAppUserRole, supabase } from './data/supabase';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -198,6 +198,7 @@ export default function App() {
     const [leaveTab, setLeaveTab] = useState('requests');
     const [leaveFilter, setLeaveFilter] = useState('');
     const [creditEmployee, setCreditEmployee] = useState(3);
+    const [leaveRequestEmployeeId, setLeaveRequestEmployeeId] = useState(null);
     const [dtrPeriod, setDtrPeriod] = useState(currentPeriodId);
     const [payPeriod, setPayPeriod] = useState(currentPeriodId);
     const [reportTab, setReportTab] = useState('headcount');
@@ -226,18 +227,19 @@ export default function App() {
     const get = (table, id) => db[table]?.find((x) => x.id == id);
     const credits = (id) => db.leaveTypes.map(t => {
         const c = db.credits.find(x => x.empId == id && x.typeId === t.id) || { total: 0, used: 0 };
-        const accrualType = ['Vacation Leave', 'Sick Leave'].includes(t.name);
+        const accrualType = isAnnualLeaveType(t.name);
+        const eligible = !accrualType || isPermanentEmployee(db, id);
         const validBalanceDate = typeof c.balanceAsOf === 'string' && Number.isFinite(new Date(`${c.balanceAsOf}T00:00:00Z`).getTime());
-        const configured = accrualType && Number.isFinite(c.openingBalance) && validBalanceDate;
-        const total = configured ? calcLeaveAccrual(c.openingBalance, c.balanceAsOf) : c.total;
+        const configured = eligible && accrualType && Number.isFinite(c.openingBalance) && validBalanceDate;
+        const total = !eligible ? 0 : configured ? calcLeaveAccrual(c.openingBalance, c.balanceAsOf) : c.total;
         const firstDayAfterBalance = configured
             ? new Date(new Date(`${c.balanceAsOf}T00:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10)
             : '';
-        const used = configured
+        const used = !eligible ? 0 : configured
             ? r2(db.leaves.filter(l => l.empId == id && l.typeId === t.id && l.status === 'Approved' && l.end >= firstDayAfterBalance)
                 .reduce((sum, l) => sum + workdays(db, l.start > firstDayAfterBalance ? l.start : firstDayAfterBalance, l.end), 0))
             : c.used;
-        return { type: t, credit: c, total, used, configured, accrualType, remaining: r2(total - used) };
+        return { type: t, credit: c, total, used, configured, accrualType, eligible, remaining: r2(total - used) };
     });
     const initializeSession = async (authUser) => {
         setAppLoading(true);
@@ -459,7 +461,12 @@ export default function App() {
             location.hash = next;
         window.scrollTo(0, 0);
     };
-    const open = (type, id, extra) => { setPreview(null); setModal({ type, id, extra }); };
+    const open = (type, id, extra) => {
+        setPreview(null);
+        if (type === 'leave')
+            setLeaveRequestEmployeeId(employees.find(e => e.status === 'Active')?.id ?? employees[0]?.id ?? null);
+        setModal({ type, id, extra });
+    };
     const confirm = (action, id) => open('confirm', id, action);
     const showEmployee = (id) => { setEmployeeId(id); setProfileTab('info'); setPage('employees'); window.scrollTo(0, 0); };
     const handleSubmit = async (event) => {
@@ -566,8 +573,10 @@ export default function App() {
             if (!onlyAdmin('configure leave credits'))
                 return;
             const target = employee(id);
+            if (!target || !isPermanentEmployee(db, id))
+                return notify('Leave credits not updated', 'Vacation and Sick Leave credits can only be configured for Permanent employees.', true);
             const openingVl = Number(f.vl), openingSl = Number(f.sl);
-            if (!target || !Number.isFinite(openingVl) || openingVl < 0 || !Number.isFinite(openingSl) || openingSl < 0 || !f.balanceAsOf || f.balanceAsOf > todayISO()) {
+            if (!Number.isFinite(openingVl) || openingVl < 0 || !Number.isFinite(openingSl) || openingSl < 0 || !f.balanceAsOf || f.balanceAsOf > todayISO()) {
                 return notify('Leave credits not updated', 'Enter valid opening balances and a balance date no later than today.', true);
             }
             update(copy => {
@@ -594,14 +603,17 @@ export default function App() {
             const value = { first: f.first.trim(), mi: (f.mi || '').trim().toUpperCase(), last: f.last.trim(), sex: f.sex, civil: f.civil, birth: f.birth, contact: f.contact, email: f.email, address: f.address, deptId: +f.deptId, posId: +f.posId, typeId: +f.typeId, sgId: +f.sgId, schedId: 1, hired: f.hired, status: f.status, rhu: f.rhu === 'on' };
             update(copy => {
                 if (id) {
-                    Object.assign(copy.employees.find(e => e.id === id), value);
-                    log(copy, 'Updated employee', 'Employee', ename(copy.employees.find(e => e.id === id)));
+                    const updatedEmployee = copy.employees.find(e => e.id === id);
+                    Object.assign(updatedEmployee, value);
+                    resetIneligibleAnnualLeaveCredits(copy, id);
+                    log(copy, 'Updated employee', 'Employee', ename(updatedEmployee));
                 }
                 else {
                     const next = nid(copy.employees), e = { id: next, no: `EMP-${String(Math.max(0, ...copy.employees.map(x => +x.no.slice(4))) + 1).padStart(4, '0')}`, ...value };
                     copy.employees.push(e);
                     DOC_TYPES.forEach(doc => copy.docs.push({ id: nid(copy.docs), empId: next, type: doc, date: null }));
-                    copy.leaveTypes.forEach(t => copy.credits.push({ id: nid(copy.credits), empId: next, typeId: t.id, total: [1, 2].includes(t.id) ? 0 : t.annual, used: 0 }));
+                    copy.leaveTypes.forEach(t => copy.credits.push({ id: nid(copy.credits), empId: next, typeId: t.id, total: isAnnualLeaveType(t.name) ? 0 : t.annual, used: 0 }));
+                    resetIneligibleAnnualLeaveCredits(copy, next);
                     if (e.typeId !== 3)
                         copy.empAllow.push({ id: nid(copy.empAllow), empId: next, allowId: 1 });
                     log(copy, 'Added employee', 'Employee', ename(e));
@@ -612,6 +624,9 @@ export default function App() {
             return;
         }
         if (type === 'leave') {
+            const employeeId = Number(f.empId), leaveTypeId = Number(f.typeId);
+            if (!employeeMayUseLeaveType(db, employeeId, leaveTypeId))
+                return notify('Leave request not allowed', 'Vacation and Sick Leave requests are available only to Permanent employees.', true);
             if (f.start < todayISO() || f.end < todayISO())
                 return notify('Choose valid dates', 'Leave dates cannot be in the past.', true);
             if (f.end < f.start)
@@ -619,12 +634,14 @@ export default function App() {
             const days = workdays(db, f.start, f.end);
             if (!days)
                 return notify('No working days', 'The dates fall on weekends or holidays only.', true);
-            const credit = credits(f.empId).find(x => x.type.id == f.typeId);
+            const credit = credits(employeeId).find(x => x.type.id === leaveTypeId);
+            if (!credit)
+                return notify('Leave request not allowed', 'Choose a valid leave type and employee.', true);
             if (days > credit.remaining)
                 return notify('Not enough leave credits', `${empName(f.empId)} has ${credit.remaining} day(s) of ${credit.type.name} left but asked for ${days}.`, true);
             if (db.leaves.some(l => l.empId == f.empId && l.status !== 'Rejected' && l.start <= f.end && l.end >= f.start))
                 return notify('Dates overlap', 'This employee already has a leave request covering some of these dates.', true);
-            update(copy => { copy.leaves.push({ id: nid(copy.leaves), empId: +f.empId, typeId: +f.typeId, start: f.start, end: f.end, days, reason: f.reason.trim(), status: 'Pending', filed: todayISO() }); log(copy, 'Filed leave request', 'LeaveRequest', `${empName(f.empId)} ${fdr(f.start, f.end)}`); });
+            update(copy => { copy.leaves.push({ id: nid(copy.leaves), empId: employeeId, typeId: leaveTypeId, start: f.start, end: f.end, days, reason: f.reason.trim(), status: 'Pending', filed: todayISO() }); log(copy, 'Filed leave request', 'LeaveRequest', `${empName(employeeId)} ${fdr(f.start, f.end)}`); });
             notify('Leave request added', 'Pending approval. No leave credits deducted.');
             setLeaveTab('requests');
             setModal(null);
@@ -632,8 +649,10 @@ export default function App() {
         }
         if (type === 'review') {
             const leave = db.leaves.find(x => x.id === id);
-            if (!f.decision)
+            if (!leave || !f.decision)
                 return;
+            if (f.decision === 'Approved' && !employeeMayUseLeaveType(db, leave.empId, leave.typeId))
+                return notify('Cannot approve', 'Vacation and Sick Leave requests can only be approved for Permanent employees.', true);
             const info = credits(leave.empId).find(x => x.type.id === leave.typeId);
             if (f.decision === 'Approved' && info.remaining < leave.days)
                 return notify('Cannot approve', 'Not enough leave credits remain for this request.', true);
@@ -1054,7 +1073,7 @@ export default function App() {
                 <div className="grid content-start gap-5"><Card><CardTitle><span className="inline-flex items-center gap-2"><UserRound aria-hidden="true" className="h-4 w-4 text-brand" />Personal information</span></CardTitle>{info([['Full name', ename(e)], ['Birthdate', fd(e.birth)], ['Sex', e.sex], ['Civil status', e.civil], ['Contact no.', e.contact], ['Email', e.email], ['Address', e.address]])}</Card>
                     <Card><CardTitle><span className="inline-flex items-center gap-2"><Briefcase aria-hidden="true" className="h-4 w-4 text-brand" />Employment details</span></CardTitle>{info([['Department', get('departments', e.deptId)?.name], ['Position', get('positions', e.posId)?.title], ['Plantilla item no.', get('positions', e.posId)?.item], ['Employment type', get('types', e.typeId)?.name], ['Work schedule', get('schedules', e.schedId)?.name], ['Employment status', e.status], ['RHU Personnel (hazard pay)', e.rhu ? 'Yes' : 'No']])}</Card></div>
                 <div className="grid content-start gap-5"><Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => setProfileTab('docs')}>Manage</Button>}><span className="inline-flex items-center gap-2"><FolderOpen aria-hidden="true" className="h-4 w-4 text-brand" />201 File Documents</span></CardTitle>{db.docs.filter(d => d.empId === e.id).map(d => <div className="flex items-center justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={d.type}>{d.type}<Badge>{d.date ? 'On file' : 'Missing'}</Badge></div>)}</Card>
-                    <Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => { setCreditEmployee(e.id); go('leave'); }}>View</Button>}><span className="inline-flex items-center gap-2"><CalendarCheck aria-hidden="true" className="h-4 w-4 text-brand" />Leave credits</span></CardTitle>{credits(e.id).map(x => <div className="flex justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={x.type.id}>{x.type.name}<b>{x.remaining} / {x.credit.total} days</b></div>)}</Card></div>
+                    <Card><CardTitle action={<Button tone="ghost" size="small" onClick={() => { setCreditEmployee(e.id); go('leave'); }}>View</Button>}><span className="inline-flex items-center gap-2"><CalendarCheck aria-hidden="true" className="h-4 w-4 text-brand" />Leave credits</span></CardTitle>{credits(e.id).map(x => <div className="flex justify-between border-b border-line px-5 py-3 text-sm last:border-0" key={x.type.id}>{x.type.name}<b>{x.eligible ? `${x.remaining} / ${x.credit.total} days` : 'Not eligible'}</b></div>)}</Card></div>
             </div>;
         else if (profileTab === 'docs') {
             const own = db.docs.filter(d => d.empId === e.id);
@@ -1080,7 +1099,7 @@ export default function App() {
         const cto = db.overtime.filter(o => o.status === 'Approved').reduce((s, o) => s + o.cto, 0);
         const chosen = employee(creditEmployee) || employees[0];
         const employeeCredits = chosen ? credits(chosen.id) : [];
-        const creditsBlock = !chosen ? <Card><CardTitle>Leave credits</CardTitle><Empty>Add an Employee first to see Leave Credits.</Empty></Card> : <Card><CardTitle action={admins && <Button size="small" onClick={() => open('leaveAccrual', chosen.id)}>Configure VL / SL</Button>}>Leave Credits</CardTitle><div className="p-4"><Select value={chosen.id} onChange={(e) => setCreditEmployee(+e.target.value)} options={employeeOptions()} /></div><div className="border-b border-line px-5 pb-3"><Notice kind="warning">VL and SL accrue at 1.25 days per completed month after a verified opening balance date. Approved leave after that date is deducted automatically. Unconfigured balances are not official.</Notice></div>{employeeCredits.map(x => <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={x.type.id}><span>{x.type.name}{x.accrualType && <small className="ml-2 text-muted">{x.configured ? `as of ${fd(x.credit.balanceAsOf)}` : 'Not configured'}</small>}</span><b>{x.total} / {x.used}</b></div>)}<div className="flex justify-between border-t border-line px-5 py-3 text-sm"><b>Total Remaining</b><b>{r2(employeeCredits.reduce((s, x) => s + x.remaining, 0))} Days</b></div></Card>;
+        const creditsBlock = !chosen ? <Card><CardTitle>Leave credits</CardTitle><Empty>Add an Employee first to see Leave Credits.</Empty></Card> : <Card><CardTitle action={admins && isPermanentEmployee(db, chosen.id) && <Button size="small" onClick={() => open('leaveAccrual', chosen.id)}>Configure VL / SL</Button>}>Leave Credits</CardTitle><div className="p-4"><Select value={chosen.id} onChange={(e) => setCreditEmployee(+e.target.value)} options={employeeOptions()} /></div><div className="border-b border-line px-5 pb-3"><Notice kind="warning">Vacation and Sick Leave are available only to Permanent employees. Eligible employees accrue at 1.25 days per completed month after a verified opening balance date.</Notice></div>{employeeCredits.map(x => <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm" key={x.type.id}><span>{x.type.name}{x.accrualType && x.eligible && <small className="ml-2 text-muted">{x.configured ? `as of ${fd(x.credit.balanceAsOf)}` : 'Not configured'}</small>}</span><b>{x.eligible ? `${x.total} / ${x.used}` : 'Not eligible'}</b></div>)}<div className="flex justify-between border-t border-line px-5 py-3 text-sm"><b>Total Remaining</b><b>{r2(employeeCredits.reduce((s, x) => s + x.remaining, 0))} Days</b></div></Card>;
         const requests = db.leaves.filter(l => !leaveFilter || l.status === leaveFilter).sort((a, b) => b.start.localeCompare(a.start));
         const overtime = db.overtime.slice().sort((a, b) => b.date.localeCompare(a.date));
         return <><PageTop title="Leave Management" subtitle="Leave requests, approvals, leave credits and overtime (CTO)" actions={<><Button onClick={() => open('overtime')}>Add Overtime</Button><Button tone="primary" onClick={() => open('leave')}>New Leave Request</Button></>} />
@@ -1151,8 +1170,8 @@ export default function App() {
         }
         else if (reportTab === 'leave') {
             const active = employees.filter(e => e.status === 'Active');
-            const rows = active.map(e => [ename(e), get('departments', e.deptId)?.name ?? 'No department', ...credits(e.id).map(c => c.accrualType && !c.configured ? 'Not set' : c.remaining)]);
-            report = { title: 'Leave balances', note: 'Remaining leave days of active employees. "Not set" means the verified opening balance has not been entered.', headers: ['Employee', 'Department', ...db.leaveTypes.map(t => t.name)], rows };
+            const rows = active.map(e => [ename(e), get('departments', e.deptId)?.name ?? 'No department', ...credits(e.id).map(c => c.accrualType && !c.eligible ? 'Not eligible' : c.accrualType && !c.configured ? 'Not set' : c.remaining)]);
+            report = { title: 'Leave balances', note: '"Not eligible" indicates the employee is not Permanent; "Not set" means an eligible employee’s verified opening balance has not been entered.', headers: ['Employee', 'Department', ...db.leaveTypes.map(t => t.name)], rows };
         }
         else if (reportTab === 'attendance') {
             const { rows, totals } = reportAttendance(db, period.id);
@@ -1337,18 +1356,25 @@ export default function App() {
                 </>, e ? 'Save changes' : 'Add employee');
                 break;
             }
-            case 'leave':
+            case 'leave': {
+                const leaveEmployeeOptions = employeeOptions(false);
+                const selectedLeaveEmployee = employee(leaveRequestEmployeeId) || employees.find(employee => employee.status === 'Active') || employees[0];
+                const availableLeaveTypes = db.leaveTypes
+                    .filter(leaveType => employeeMayUseLeaveType(db, selectedLeaveEmployee?.id, leaveType.id))
+                    .map(leaveType => [leaveType.id, leaveType.name]);
                 title = 'New leave request';
                 subtitle = 'Enter the employee’s leave details for approval.';
-                content = form('leave', <><Field label="Employee" required><Select name="empId" options={employeeOptions(false)} required /></Field><Field label="Leave type" required><Select name="typeId" options={db.leaveTypes.map(t => [t.id, t.name])} required /></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="Start date" required><Input name="start" type="date" min={todayISO()} required /></Field><Field label="End date" required><Input name="end" type="date" min={todayISO()} required /></Field></div>
+                content = form('leave', <><Field label="Employee" required><Select name="empId" value={selectedLeaveEmployee?.id} options={leaveEmployeeOptions} onChange={event => { setLeaveRequestEmployeeId(Number(event.target.value)); setPreview(null); }} required /></Field><Field label="Leave type" required><Select key={`leave-types-${selectedLeaveEmployee?.id ?? 'none'}`} name="typeId" options={availableLeaveTypes} required /></Field>{selectedLeaveEmployee && !isPermanentEmployee(db, selectedLeaveEmployee.id) && <Notice kind="warning">Vacation and Sick Leave are available only to Permanent employees.</Notice>}<div className="grid gap-3 sm:grid-cols-2"><Field label="Start date" required><Input name="start" type="date" min={todayISO()} required /></Field><Field label="End date" required><Input name="end" type="date" min={todayISO()} required /></Field></div>
                     {preview?.kind === 'leave' ? <Notice kind={preview.count > preview.remaining ? 'warning' : 'info'}><b>{preview.count} working day{preview.count === 1 ? '' : 's'}</b> (weekends and holidays excluded). Remaining {preview.name}: {preview.remaining} days.</Notice> : <Notice>Pick dates to see working days and remaining credits.</Notice>}
                     <Field label="Reason" required><Textarea name="reason" rows={3} required /></Field><Notice>New requests are marked Pending and sent for approval. Leave credits are applied after approval.</Notice></>, 'Add leave request');
                 break;
+            }
             case 'review': {
                 const leave = db.leaves.find(l => l.id === modal.id);
+                const annualLeaveAllowed = employeeMayUseLeaveType(db, leave.empId, leave.typeId);
                 title = 'Review leave request';
                 subtitle = `${empName(leave.empId)}, ${get('leaveTypes', leave.typeId)?.name}`;
-                content = <form data-form="review" onSubmit={handleSubmit} className="grid gap-4"><div className="surface-muted rounded p-4"><b>{empName(leave.empId)}</b><p className="text-sm text-muted">{fdr(leave.start, leave.end)}</p><div className="mt-3 grid gap-2 text-sm">{[['Leave type', get('leaveTypes', leave.typeId)?.name], ['Number of days', leave.days], ['Reason', leave.reason], ['Remaining credit', `${credits(leave.empId).find(x => x.type.id === leave.typeId)?.remaining} days`]].map(([k, v]) => <div className="flex justify-between gap-3" key={k}><span>{k}</span><b>{v}</b></div>)}</div></div><Field label="Remarks (optional)"><Input name="remarks" /></Field><div className="flex justify-end gap-2 border-t border-line pt-4"><Button type="button" onClick={() => setModal(null)}>Cancel</Button><Button name="decision" value="Rejected" tone="danger">Reject</Button><Button name="decision" value="Approved" tone="primary">Approve</Button></div></form>;
+                content = <form data-form="review" onSubmit={handleSubmit} className="grid gap-4"><div className="surface-muted rounded p-4"><b>{empName(leave.empId)}</b><p className="text-sm text-muted">{fdr(leave.start, leave.end)}</p><div className="mt-3 grid gap-2 text-sm">{[['Leave type', get('leaveTypes', leave.typeId)?.name], ['Number of days', leave.days], ['Reason', leave.reason], ['Remaining credit', `${credits(leave.empId).find(x => x.type.id === leave.typeId)?.remaining} days`]].map(([k, v]) => <div className="flex justify-between gap-3" key={k}><span>{k}</span><b>{v}</b></div>)}</div></div>{!annualLeaveAllowed && isAnnualLeaveType(get('leaveTypes', leave.typeId)?.name) && <Notice kind="warning">This employee is not Permanent, so this Vacation or Sick Leave request cannot be approved. You may reject it to keep the request history accurate.</Notice>}<Field label="Remarks (optional)"><Input name="remarks" /></Field><div className="flex justify-end gap-2 border-t border-line pt-4"><Button type="button" onClick={() => setModal(null)}>Cancel</Button><Button name="decision" value="Rejected" tone="danger">Reject</Button>{annualLeaveAllowed && <Button name="decision" value="Approved" tone="primary">Approve</Button>}</div></form>;
                 break;
             }
             case 'overtime':

@@ -405,7 +405,22 @@ BEGIN
         END IF;
       END IF;
 
-      IF table_name = 'credits' AND role_name = 'HR Staff' THEN
+      IF table_name = 'credits' AND EXISTS (
+        SELECT 1
+        FROM public.employees employee
+        JOIN public.types employment_type ON employment_type.id = employee."typeId"
+        JOIN public."leaveTypes" leave_type ON leave_type.id = (row_value->>'typeId')::INTEGER
+        WHERE employee.id = (row_value->>'empId')::INTEGER
+          AND employment_type.name <> 'Permanent'
+          AND leave_type.name IN ('Vacation Leave', 'Sick Leave')
+      ) THEN
+        IF COALESCE((row_value->>'total')::NUMERIC, 0) <> 0
+           OR COALESCE((row_value->>'used')::NUMERIC, 0) <> 0
+           OR row_value->>'openingBalance' IS NOT NULL
+           OR row_value->>'balanceAsOf' IS NOT NULL THEN
+          RAISE EXCEPTION 'Only Permanent employees can hold Vacation Leave or Sick Leave credits.' USING ERRCODE = '42501';
+        END IF;
+      ELSIF table_name = 'credits' AND role_name = 'HR Staff' THEN
         SELECT * INTO credit_row
         FROM public.credits
         WHERE id = (row_value->>'id')::INTEGER;
@@ -473,7 +488,7 @@ BEGIN
              OR (row_value ? 'openingBalance' AND row_value->'openingBalance' <> 'null'::JSONB)
              OR (row_value ? 'balanceAsOf' AND row_value->'balanceAsOf' <> 'null'::JSONB)
              OR (row_value->>'total')::NUMERIC IS DISTINCT FROM (
-               SELECT CASE WHEN (row_value->>'typeId')::INTEGER IN (1, 2) THEN 0 ELSE annual END
+               SELECT CASE WHEN name IN ('Vacation Leave', 'Sick Leave') THEN 0 ELSE annual END
                FROM public."leaveTypes"
                WHERE id = (row_value->>'typeId')::INTEGER
              ) THEN
@@ -513,6 +528,20 @@ BEGIN
         SELECT status INTO old_status
         FROM public.leaves
         WHERE id = (row_value->>'id')::INTEGER;
+        IF (
+          (old_status IS NULL AND row_value->>'status' = 'Pending')
+          OR (old_status = 'Pending' AND row_value->>'status' = 'Approved')
+        ) AND EXISTS (
+          SELECT 1
+          FROM public.employees employee
+          JOIN public.types employment_type ON employment_type.id = employee."typeId"
+          JOIN public."leaveTypes" leave_type ON leave_type.id = (row_value->>'typeId')::INTEGER
+          WHERE employee.id = (row_value->>'empId')::INTEGER
+            AND employment_type.name <> 'Permanent'
+            AND leave_type.name IN ('Vacation Leave', 'Sick Leave')
+        ) THEN
+          RAISE EXCEPTION 'Only Permanent employees can request or be approved for Vacation Leave or Sick Leave.' USING ERRCODE = '42501';
+        END IF;
         IF old_status IS NULL AND row_value->>'status' <> 'Pending' THEN
           RAISE EXCEPTION 'New leave requests must start as Pending.' USING ERRCODE = '23514';
         END IF;
@@ -713,6 +742,24 @@ BEGIN
     END LOOP;
   END LOOP;
 
+  IF EXISTS (
+    SELECT 1
+    FROM public.credits credit
+    JOIN public.employees employee ON employee.id = credit."empId"
+    JOIN public.types employment_type ON employment_type.id = employee."typeId"
+    JOIN public."leaveTypes" leave_type ON leave_type.id = credit."typeId"
+    WHERE employment_type.name <> 'Permanent'
+      AND leave_type.name IN ('Vacation Leave', 'Sick Leave')
+      AND (
+        credit.total <> 0
+        OR credit.used <> 0
+        OR credit."openingBalance" IS NOT NULL
+        OR credit."balanceAsOf" IS NOT NULL
+      )
+  ) THEN
+    RAISE EXCEPTION 'Non-Permanent employees cannot have Vacation Leave or Sick Leave credits.' USING ERRCODE = '42501';
+  END IF;
+
   FOREACH table_name IN ARRAY delete_order LOOP
     IF NOT (p_changes->'deletes' ? table_name) THEN
       CONTINUE;
@@ -797,3 +844,15 @@ $$;
 
 REVOKE ALL ON FUNCTION public.apply_app_changes(JSONB) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.apply_app_changes(JSONB) TO authenticated;
+
+UPDATE public.credits credit
+SET total = 0,
+    used = 0,
+    "openingBalance" = NULL,
+    "balanceAsOf" = NULL
+FROM public.employees employee, public.types employment_type, public."leaveTypes" leave_type
+WHERE credit."empId" = employee.id
+  AND employee."typeId" = employment_type.id
+  AND credit."typeId" = leave_type.id
+  AND employment_type.name <> 'Permanent'
+  AND leave_type.name IN ('Vacation Leave', 'Sick Leave');

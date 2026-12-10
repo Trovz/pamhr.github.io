@@ -70,6 +70,27 @@ export const nid = (a) => a.reduce((m, x) => Math.max(m, x.id || 0), 0) + 1;
 export const ename = (e) => e ? `${e.first} ${e.mi ? e.mi + '. ' : ''}${e.last}` : '(removed)';
 export const ini = (e) => (e.first[0] + e.last[0]).toUpperCase();
 export const sgName = (db, id) => { const s = db.salaryGrades.find(x => x.id === id); return s ? `SG-${s.grade} · Step ${s.step}` : '—'; };
+export const isAnnualLeaveType = (name) => ['Vacation Leave', 'Sick Leave'].includes(name);
+export function isPermanentEmployee(db, employeeId) {
+    const employee = db.employees.find(e => String(e.id) === String(employeeId));
+    return db.types.some(type => type.id === employee?.typeId && type.name === 'Permanent');
+}
+export function employeeMayUseLeaveType(db, employeeId, leaveTypeId) {
+    const employee = db.employees.find(e => String(e.id) === String(employeeId));
+    const leaveType = db.leaveTypes.find(type => String(type.id) === String(leaveTypeId));
+    return !!employee && !!leaveType && (!isAnnualLeaveType(leaveType.name) || isPermanentEmployee(db, employeeId));
+}
+export function resetIneligibleAnnualLeaveCredits(db, employeeId) {
+    if (isPermanentEmployee(db, employeeId))
+        return;
+    const annualLeaveIds = new Set(db.leaveTypes.filter(type => isAnnualLeaveType(type.name)).map(type => type.id));
+    db.credits.filter(credit => String(credit.empId) === String(employeeId) && annualLeaveIds.has(credit.typeId)).forEach(credit => {
+        credit.total = 0;
+        credit.used = 0;
+        credit.openingBalance = null;
+        credit.balanceAsOf = null;
+    });
+}
 export function migrateLeaveApprovals(db) {
     if (Array.isArray(db.leaveApprovals))
         return db;
@@ -136,7 +157,7 @@ export function seed() {
     db.promotions = [{ id: 1, empId: 3, date: '2022-01-03', oldPos: 'Nurse I', newPos: 'Nurse II', oldSg: 'SG-11 · Step 4', newSg: 'SG-15 · Step 3' }];
     db.leaveTypes = [{ id: 1, name: 'Vacation Leave', annual: 15 }, { id: 2, name: 'Sick Leave', annual: 15 }, { id: 3, name: 'Special Privilege Leave', annual: 3 }, { id: 4, name: 'Compensatory Time-Off (CTO)', annual: 0 }];
     db.credits = [];
-    db.employees.forEach((e) => db.leaveTypes.forEach((t) => db.credits.push({ empId: e.id, typeId: t.id, total: t.annual, used: 0 })));
+    db.employees.forEach((e) => db.leaveTypes.forEach((t) => db.credits.push({ empId: e.id, typeId: t.id, total: isAnnualLeaveType(t.name) && !isPermanentEmployee(db, e.id) ? 0 : t.annual, used: 0 })));
     const credit = (e, t) => db.credits.find((c) => c.empId === e && c.typeId === t);
     credit(3, 1).used = 2.5;
     credit(3, 2).used = 6;

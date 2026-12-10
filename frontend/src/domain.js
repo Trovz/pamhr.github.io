@@ -229,6 +229,7 @@ export function periodForDate(date) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || ''));
     return m ? periodById(`${m[1]}-${m[2]}-${+m[3] <= 15 ? 'a' : 'b'}`) : undefined;
 }
+export const calcLateDeduction = (monthly, lateDays) => r2(lateDays * monthly / 22);
 export const currentPeriodId = (asOf = todayISO()) => periodForDate(asOf).id;
 export function calcPay(db, e, p) {
     const sg = db.salaryGrades.find(s => s.id === e.sgId), monthly = sg ? sg.rate : 0, basic = r2(monthly / 2), hazard = e.rhu ? r2(basic * .1) : 0;
@@ -236,7 +237,7 @@ export function calcPay(db, e, p) {
     const gross = r2(basic + hazard + other);
     const dtr = db.dtr.find(d => d.empId === e.id && d.periodId === p.id);
     const daysAbsent = dtr?.absent ?? 0, lateMin = dtr?.lateMin ?? 0, lateDays = cscLateDays(lateMin);
-    const absentDed = r2(daysAbsent * monthly / 22), lateDed = r2(lateDays * monthly / 22);
+    const absentDed = r2(daysAbsent * monthly / 22), lateDed = calcLateDeduction(monthly, lateDays);
     const items = e.typeId !== 3 ? db.dedTypes.map(t => ({ name: t.name, amount: r2((t.kind === 'pct' ? monthly * t.value : t.value) / 2) })).concat(db.loans.filter(l => l.empId === e.id).map(l => ({ name: l.name, amount: l.perPeriod }))) : [];
     const otherDed = r2(items.reduce((s, i) => s + i.amount, 0));
     return { empId: e.id, periodId: p.id, monthly, basic, hazard, other, gross, daysAbsent, absentDed, lateMin, lateDays, lateDed, items, otherDed, net: r2(gross - absentDed - lateDed - otherDed) };

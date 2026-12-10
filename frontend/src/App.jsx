@@ -24,7 +24,7 @@ import {
 } from './components/ui/table';
 import { Tabs as ShadTabs, TabsList, TabsTrigger } from './components/ui/tabs';
 import { Textarea } from './components/ui/textarea';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, cscLateDays, compareEmployeesByLastName, dtrStatus, DOC_TYPES, ename, employeeMayUseLeaveType, fd, fm, fm0, fdr, ini, calcLeaveAccrual, isAnnualLeaveType, isPermanentEmployee, NAV, nid, periodById, periods, currentPeriodId, r2, resetIneligibleAnnualLeaveCredits, sgName, sortEmployeesByLastName, todayISO, workdays, } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, calcLateDeduction, cscLateDays, compareEmployeesByLastName, dtrStatus, DOC_TYPES, ename, employeeMayUseLeaveType, fd, fm, fm0, fdr, ini, calcLeaveAccrual, isAnnualLeaveType, isPermanentEmployee, NAV, nid, periodById, periods, currentPeriodId, r2, resetIneligibleAnnualLeaveCredits, sgName, sortEmployeesByLastName, todayISO, workdays, } from './domain';
 import { diffAppState, loadAppState, saveAppChanges, updateAppUserRole, supabase } from './data/supabase';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1307,7 +1307,10 @@ export default function App() {
             }
         } : type === 'dtr' ? event => {
             const data = new FormData(event.currentTarget);
-            setPreview({ kind: 'dtr', lateDays: cscLateDays((+data.get('lateHours') || 0) * 60 + (+data.get('lateMinutes') || 0)) });
+            const lateDays = cscLateDays((+data.get('lateHours') || 0) * 60 + (+data.get('lateMinutes') || 0));
+            const dtrEmployee = employee(data.get('empId'));
+            const monthly = db.salaryGrades.find(salaryGrade => salaryGrade.id === dtrEmployee?.sgId)?.rate ?? 0;
+            setPreview({ kind: 'dtr', lateDays, lateDed: calcLateDeduction(monthly, lateDays), monthly });
         } : undefined}>
             {children}
             <div className="mt-1 flex justify-end gap-2 border-t border-line pt-4"><Button type="button" onClick={() => setModal(null)}>Cancel</Button><Button type="submit" tone="primary">{submitLabel}</Button></div>
@@ -1384,9 +1387,13 @@ export default function App() {
                 break;
             case 'dtr': {
                 const record = modal.id ? db.dtr.find(d => d.id === modal.id) : null, lateMin = record?.lateMin ?? 0;
+                const initialLateDays = cscLateDays(lateMin);
+                const initialEmployee = employee(record?.empId ?? modal.extra?.empId ?? 3);
+                const initialMonthly = db.salaryGrades.find(salaryGrade => salaryGrade.id === initialEmployee?.sgId)?.rate ?? 0;
+                const dtrPreview = preview?.kind === 'dtr' ? preview : { lateDays: initialLateDays, lateDed: calcLateDeduction(initialMonthly, initialLateDays), monthly: initialMonthly };
                 title = record ? 'Edit DTR record' : 'Add DTR record';
                 subtitle = 'Enter the final days HR computed from the employee’s submitted DTR.';
-                content = form('dtr', <><div className="grid gap-3 sm:grid-cols-2"><Field label="Employee" required><Select name="empId" options={employeeOptions()} value={record?.empId ?? modal.extra?.empId ?? 3} disabled={!!record} required />{record && <input type="hidden" name="empId" value={record.empId} />}</Field><Field label="Pay period" required><Select name="periodId" options={periods().map(p => [p.id, p.label])} value={record?.periodId ?? dtrPeriod} disabled={!!record} required />{record && <input type="hidden" name="periodId" value={record.periodId} />}</Field></div><div className="grid gap-3 sm:grid-cols-2"><Field label="Days present" required><Input name="present" type="number" min="0" max="16" step="1" defaultValue={record?.present} required /></Field><Field label="Days absent" required><Input name="absent" type="number" min="0" max="16" step="1" defaultValue={record?.absent ?? 0} required /></Field><Field label="Late (hours)"><Input name="lateHours" type="number" min="0" step="1" defaultValue={Math.floor(lateMin / 60)} /></Field><Field label="Late (minutes)"><Input name="lateMinutes" type="number" min="0" step="1" defaultValue={lateMin % 60} /></Field></div>{preview?.kind === 'dtr' && <Notice>Late equivalent: {preview.lateDays.toFixed(3)} day (CSC table)</Notice>}<Notice>Late time is converted to a fraction of a day using the CSC table. Undertime is not deducted.</Notice></>, record ? 'Save changes' : 'Add record');
+                content = form('dtr', <><div className="grid gap-3 sm:grid-cols-2"><Field label="Employee" required><Select name="empId" options={employeeOptions()} value={record?.empId ?? modal.extra?.empId ?? 3} disabled={!!record} required />{record && <input type="hidden" name="empId" value={record.empId} />}</Field><Field label="Pay period" required><Select name="periodId" options={periods().map(p => [p.id, p.label])} value={record?.periodId ?? dtrPeriod} disabled={!!record} required />{record && <input type="hidden" name="periodId" value={record.periodId} />}</Field></div><div className="grid gap-3 sm:grid-cols-2"><Field label="Days present" required><Input name="present" type="number" min="0" max="16" step="1" defaultValue={record?.present} required /></Field><Field label="Days absent" required><Input name="absent" type="number" min="0" max="16" step="1" defaultValue={record?.absent ?? 0} required /></Field><Field label="Late (hours)"><Input name="lateHours" type="number" min="0" step="1" defaultValue={Math.floor(lateMin / 60)} /></Field><Field label="Late (minutes)"><Input name="lateMinutes" type="number" min="0" step="1" defaultValue={lateMin % 60} /></Field></div><Notice><b>CSC late equivalent:</b> {dtrPreview.lateDays.toFixed(3)} day · <b>Estimated late deduction:</b> {fm(dtrPreview.lateDed)}<div className="mt-1 text-xs">Formula: ({fm(dtrPreview.monthly)} monthly basic salary ÷ 22 working days) × {dtrPreview.lateDays.toFixed(3)} day. Payroll rounds the deduction to two decimal places.</div></Notice><Notice>Late time is converted to a fraction of a day using the CSC table. Undertime is not deducted.</Notice></>, record ? 'Save changes' : 'Add record');
                 break;
             }
             case 'payroll':

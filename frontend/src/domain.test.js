@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcPay, cscLateDays, compareEmployeesByLastName, dtrStatus, employeeMayUseLeaveType, isDB, isPermanentEmployee, migrateDtr, mins, periodById, periodForDate, currentPeriodId, periods, r2, resetIneligibleAnnualLeaveCredits, seed, sortEmployeesByLastName, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan, missingDtrEmployees } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcLateDeduction, calcPay, cscLateDays, compareEmployeesByLastName, dtrStatus, employeeMayUseLeaveType, isDB, isPermanentEmployee, migrateDtr, mins, periodById, periodForDate, currentPeriodId, periods, r2, resetIneligibleAnnualLeaveCredits, seed, sortEmployeesByLastName, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan, missingDtrEmployees } from './domain';
 
 const emp = (db, id) => db.employees.find((e) => e.id === id);
 
@@ -221,6 +221,11 @@ describe('dtrStatus', () => {
 });
 
 describe('late deduction in payroll', () => {
+    it('calculates the peso equivalent from the CSC day fraction and daily basic rate', () => {
+        expect(calcLateDeduction(22000, 0.125)).toBe(125);
+        expect(calcLateDeduction(22000, 0)).toBe(0);
+    });
+
     it('deducts late using the CSC fraction of the daily rate', () => {
         const db = seed();
         const period = periodById('2026-10-a');

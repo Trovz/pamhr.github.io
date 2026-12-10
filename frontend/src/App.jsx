@@ -116,8 +116,26 @@ function Field({ label, name, required, children, className = '' }) {
 function Input({ className = '', ...props }) { return <ShadInput {...props} className={className} />; }
 function DateInput({ className = '', ...props }) {
     return <span className="relative block w-full">
-        <CalendarDays className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
-        <Input {...props} type="date" className={classes('pl-10', className)} />
+        <button
+            type="button"
+            aria-label="Open calendar"
+            title="Open calendar"
+            className="absolute left-2 top-1/2 z-10 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-muted hover:text-ink focus:outline-none focus:ring-1 focus:ring-ring"
+            onClick={event => {
+                const input = event.currentTarget.parentElement?.querySelector('input[type="date"]');
+                if (!input)
+                    return;
+                if (typeof input.showPicker === 'function')
+                    input.showPicker();
+                else {
+                    input.focus();
+                    input.click();
+                }
+            }}
+        >
+            <CalendarDays className="h-4 w-4" aria-hidden="true" />
+        </button>
+        <Input {...props} type="date" className={classes('date-input pl-10', className)} />
     </span>;
 }
 const emptySelectValue = '__select_empty__';

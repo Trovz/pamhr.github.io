@@ -69,7 +69,12 @@ export const mins = (t) => {
         return 0; const [h, m] = t.split(':').map(Number); return h * 60 + m;
 };
 export const nid = (a) => a.reduce((m, x) => Math.max(m, x.id || 0), 0) + 1;
-export const ename = (e) => e ? `${e.first} ${e.mi ? e.mi + '. ' : ''}${e.last}` : '(removed)';
+export const ename = (e) => {
+    if (!e)
+        return '(removed)';
+    const middleInitial = String(e.mi || '').trim().replace(/\.+$/, '');
+    return `${String(e.last || '').trim()}, ${String(e.first || '').trim()}${middleInitial ? ` ${middleInitial}.` : ''}`;
+};
 export const ini = (e) => (e.first[0] + e.last[0]).toUpperCase();
 export function compareEmployeesByLastName(a, b) {
     return String(a?.last || '').localeCompare(String(b?.last || ''), 'en', { sensitivity: 'base' })

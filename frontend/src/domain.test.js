@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcLateDeduction, calcPay, cscLateDays, compareEmployeesByLastName, currentPeriodId, dtrCalendar, dtrRecordComplete, dtrStatus, employeeMayUseLeaveType, isDB, isPermanentEmployee, migrateDtr, mins, periodById, periodForDate, periods, r2, resetIneligibleAnnualLeaveCredits, seed, sortEmployeesByLastName, summarizeDtrDays, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan, missingDtrEmployees } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcLateDeduction, calcPay, cscLateDays, compareEmployeesByLastName, currentPeriodId, dtrCalendar, dtrRecordComplete, dtrStatus, employeeMayUseLeaveType, ename, isDB, isPermanentEmployee, migrateDtr, mins, periodById, periodForDate, periods, r2, resetIneligibleAnnualLeaveCredits, seed, sortEmployeesByLastName, summarizeDtrDays, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan, missingDtrEmployees } from './domain';
 
 const emp = (db, id) => db.employees.find((e) => e.id === id);
 const completeDtrRecord = (db, employee, periodId, id = 1, { absent = 0, lateMin = 0 } = {}) => {
@@ -11,6 +11,15 @@ const completeDtrRecord = (db, employee, periodId, id = 1, { absent = 0, lateMin
         : { date: day.date, status: 'Present', amIn: index === absent ? lateIn : '08:00', amOut: '12:00', pmIn: '13:00', pmOut: '17:00' });
     return { id, empId: employee.id, periodId, ...summarizeDtrDays(db, employee, period, days) };
 };
+
+describe('employee display names', () => {
+  it('displays last name, first name, and a single middle-initial period', () => {
+    expect(ename({ first: 'Juan', mi: 'A.', last: 'Dela Cruz' })).toBe('Dela Cruz, Juan A.');
+    expect(ename({ first: 'Juan', mi: 'A', last: 'Dela Cruz' })).toBe('Dela Cruz, Juan A.');
+    expect(ename({ first: 'Juan', mi: '', last: 'Dela Cruz' })).toBe('Dela Cruz, Juan');
+    expect(ename(null)).toBe('(removed)');
+  });
+});
 
 describe('periods', () => {
   it('starts October 2026 and runs three months past today', () => {

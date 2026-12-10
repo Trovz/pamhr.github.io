@@ -12,7 +12,6 @@ import { Alert as ShadAlert, AlertDescription } from './components/ui/alert';
 import { Badge as ShadBadge } from './components/ui/badge';
 import { Button as ShadButton } from './components/ui/button';
 import { Card as ShadCard, CardHeader, CardTitle as ShadCardTitle } from './components/ui/card';
-import { Checkbox } from './components/ui/checkbox';
 import { Input as ShadInput } from './components/ui/input';
 import { Label } from './components/ui/label';
 import NotificationContainer from './components/notifications/Container';
@@ -28,6 +27,16 @@ import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resync
 import { diffAppState, loadAppState, saveAppChanges, updateAppUserRole, supabase } from './data/supabase';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const personNamePattern = /^[\p{L}\p{M}]+(?:[ .'-][\p{L}\p{M}]+)*\.?$/u;
+const middleInitialPattern = /^\p{L}\.?$/u;
+const sanitizePersonName = (event) => {
+    event.currentTarget.value = event.currentTarget.value.replace(/[^\p{L}\p{M} .'-]/gu, '');
+};
+const sanitizeMiddleInitial = (event) => {
+    const value = event.currentTarget.value;
+    const initial = value.match(/\p{L}/u)?.[0];
+    event.currentTarget.value = initial ? `${initial.toUpperCase()}${value.includes('.') ? '.' : ''}` : '';
+};
 const recordLabel = (t) => { const w = String(t || '').replace(/([a-z])([A-Z])/g, '$1 $2').split(' '); return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' '); };
 const stampFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 function getErrorMessage(error, fallback) {
@@ -597,10 +606,17 @@ export default function App() {
             return;
         }
         if (type === 'employee') {
+            const requiredValues = [f.first, f.mi, f.last, f.sex, f.civil, f.birth, f.contact, f.email, f.address, f.deptId, f.posId, f.typeId, f.sgId, f.hired, f.status, f.rhu];
+            if (requiredValues.some(value => !String(value ?? '').trim()))
+                return notify('Complete all employee fields', 'Every employee field is required.', true);
+            if (!personNamePattern.test(f.first.trim()) || !middleInitialPattern.test(f.mi.trim()) || !personNamePattern.test(f.last.trim()))
+                return notify('Check the employee name', 'Names may contain letters, spaces, apostrophes, hyphens, and periods. The middle initial must be one letter, optionally followed by a period.', true);
+            if (!/^\d{11}$/.test(f.contact))
+                return notify('Check the contact number', 'Enter exactly 11 digits.', true);
             const duplicate = employees.some(e => e.id !== id && e.first.toLowerCase() === f.first.trim().toLowerCase() && e.last.toLowerCase() === f.last.trim().toLowerCase() && e.birth === f.birth);
             if (duplicate)
                 return notify('Employee already exists', 'An employee with the same name and birthdate is already on file.', true);
-            const value = { first: f.first.trim(), mi: (f.mi || '').trim().toUpperCase(), last: f.last.trim(), sex: f.sex, civil: f.civil, birth: f.birth, contact: f.contact, email: f.email, address: f.address, deptId: +f.deptId, posId: +f.posId, typeId: +f.typeId, sgId: +f.sgId, schedId: 1, hired: f.hired, status: f.status, rhu: f.rhu === 'on' };
+            const value = { first: f.first.trim(), mi: f.mi.trim().toUpperCase(), last: f.last.trim(), sex: f.sex, civil: f.civil, birth: f.birth, contact: f.contact, email: f.email, address: f.address.trim(), deptId: +f.deptId, posId: +f.posId, typeId: +f.typeId, sgId: +f.sgId, schedId: 1, hired: f.hired, status: f.status, rhu: f.rhu === 'Yes' };
             update(copy => {
                 if (id) {
                     const updatedEmployee = copy.employees.find(e => e.id === id);
@@ -1398,14 +1414,14 @@ export default function App() {
                 subtitle = 'Fields marked * are required.';
                 const v = e || { first: '', mi: '', last: '', sex: 'Female', civil: 'Single', birth: '', contact: '', email: '', address: 'Pamplona, Camarines Sur', deptId: 1, posId: 1, typeId: 1, sgId: 1, hired: todayISO(), status: 'Active', rhu: false };
                 content = form('employee', <>
-                    <div className="grid gap-3 sm:grid-cols-3"><Field label="First name" required><Input name="first" defaultValue={v.first} required /></Field><Field label="Middle initial"><Input name="mi" maxLength={2} defaultValue={v.mi} /></Field><Field label="Last name" required><Input name="last" defaultValue={v.last} required /></Field></div>
-                    <div className="grid gap-3 sm:grid-cols-3"><Field label="Sex"><Select name="sex" value={v.sex} options={options(['Female', 'Male'])} /></Field><Field label="Civil status"><Select name="civil" value={v.civil} options={options(['Single', 'Married', 'Widowed', 'Separated'])} /></Field><Field label="Birthdate" required><Input name="birth" type="date" defaultValue={v.birth} required /></Field></div>
-                    <div className="grid gap-3 sm:grid-cols-2"><Field label="Contact number"><Input name="contact" type="tel" inputMode="numeric" pattern="[0-9]{11}" maxLength={11} placeholder="09XXXXXXXXX" title="Enter exactly 11 digits." defaultValue={v.contact} onInput={(event) => { event.currentTarget.value = event.currentTarget.value.replace(/\D/g, '').slice(0, 11); }} /></Field><Field label="Email"><Input name="email" type="email" placeholder="name@example.com" defaultValue={v.email} /></Field></div>
-                    <Field label="Address"><Input name="address" defaultValue={v.address} /></Field>
+                    <div className="grid gap-3 sm:grid-cols-3"><Field label="First name" required><Input name="first" defaultValue={v.first} onInput={sanitizePersonName} required /></Field><Field label="Middle initial" required><Input name="mi" maxLength={2} placeholder="A." defaultValue={v.mi} onInput={sanitizeMiddleInitial} required /></Field><Field label="Last name" required><Input name="last" defaultValue={v.last} onInput={sanitizePersonName} required /></Field></div>
+                    <div className="grid gap-3 sm:grid-cols-3"><Field label="Sex" required><Select name="sex" value={v.sex} options={options(['Female', 'Male'])} required /></Field><Field label="Civil status" required><Select name="civil" value={v.civil} options={options(['Single', 'Married', 'Widowed', 'Separated'])} required /></Field><Field label="Birthdate" required><Input name="birth" type="date" defaultValue={v.birth} required /></Field></div>
+                    <div className="grid gap-3 sm:grid-cols-2"><Field label="Contact number" required><Input name="contact" type="tel" inputMode="numeric" pattern="[0-9]{11}" maxLength={11} placeholder="09XXXXXXXXX" title="Enter exactly 11 digits." defaultValue={v.contact} onInput={(event) => { event.currentTarget.value = event.currentTarget.value.replace(/\D/g, '').slice(0, 11); }} required /></Field><Field label="Email" required><Input name="email" type="email" placeholder="name@example.com" defaultValue={v.email} required /></Field></div>
+                    <Field label="Address" required><Input name="address" defaultValue={v.address} required /></Field>
                     <div className="grid gap-3 sm:grid-cols-2"><Field label="Department" required><Select name="deptId" value={v.deptId} options={db.departments.map(d => [d.id, d.name])} required /></Field><Field label="Position" required><Select name="posId" value={v.posId} options={db.positions.map(d => [d.id, d.title])} required /></Field></div>
                     <div className="grid gap-3 sm:grid-cols-2"><Field label="Employment type" required><Select name="typeId" value={v.typeId} options={db.types.map(d => [d.id, d.name])} required /></Field><Field label="Salary grade" required><Select name="sgId" value={v.sgId} options={db.salaryGrades.map(s => [s.id, `SG-${s.grade} · Step ${s.step}`])} required /></Field></div>
-                    <div className="grid gap-3 sm:grid-cols-2"><Field label="Date hired" required><Input name="hired" type="date" defaultValue={v.hired} required /></Field><Field label="Status"><Select name="status" value={v.status} options={options(['Active', 'Inactive'])} /></Field></div>
-                    <Label className="flex items-center gap-2 text-sm"><Checkbox name="rhu" defaultChecked={v.rhu} />Rural Health Unit personnel (receives hazard pay)</Label>
+                    <div className="grid gap-3 sm:grid-cols-2"><Field label="Date hired" required><Input name="hired" type="date" defaultValue={v.hired} required /></Field><Field label="Status" required><Select name="status" value={v.status} options={options(['Active', 'Inactive'])} required /></Field></div>
+                    <Field label="Rural Health Unit personnel (receives hazard pay)" required><Select name="rhu" value={v.rhu ? 'Yes' : 'No'} options={options(['Yes', 'No'])} required /></Field>
                 </>, e ? 'Save changes' : 'Add employee');
                 break;
             }

@@ -1328,7 +1328,21 @@ export default function App() {
                 setPreview({ kind: 'leave', count, remaining: credit?.remaining || 0, name: credit?.type.name || '' });
             }
         } : type === 'dtr' ? event => {
-            const data = new FormData(event.currentTarget);
+            const formElement = event.currentTarget;
+            const changedField = event.target;
+            if (changedField.name?.startsWith('status_')) {
+                const date = changedField.name.slice('status_'.length);
+                const isAbsent = changedField.value === 'Absent';
+                ['amIn', 'amOut', 'pmIn', 'pmOut'].forEach(fieldName => {
+                    const timeField = formElement.querySelector(`[name="${fieldName}_${date}"]`);
+                    if (timeField) {
+                        timeField.disabled = isAbsent;
+                        if (isAbsent)
+                            timeField.value = '';
+                    }
+                });
+            }
+            const data = new FormData(formElement);
             const period = periodById(String(data.get('periodId') || ''));
             const dtrEmployee = employee(data.get('empId'));
             if (!period || !dtrEmployee)
@@ -1448,7 +1462,7 @@ export default function App() {
                         </Field>
                     </div>
                     {record && !record.days?.length && <Notice kind="warning">This summary-only record currently has {record.present} present days, {record.absent} absent days, and {Math.floor(record.lateMin / 60)} h {record.lateMin % 60} m late. Enter every workday below to replace those totals with dated entries.</Notice>}
-                    <Notice>All dates are shown, including weekends. Rest days and holidays are not counted as workdays. For Present days, enter all four times. Leave is available only for dates covered by an approved leave request.</Notice>
+                    <Notice>All dates are shown, including weekends. Rest days and holidays are not counted as workdays. Enter times in 24-hour HH:MM format (for example, 13:00 for 1 PM). Time fields are disabled for Absent days. Leave is available only for dates covered by an approved leave request.</Notice>
                     <div className="max-h-[55vh] overflow-auto rounded border border-line">
                         <Table headers={['Date', 'Day', 'Status', 'AM In', 'AM Out', 'PM In', 'PM Out']}>
                             {calendar.map(day => {
@@ -1472,10 +1486,10 @@ export default function App() {
                                     {cell(<select name={`status_${day.date}`} defaultValue={saved?.status || (approvedLeave ? 'Leave' : 'Unselected')} aria-label={`${fd(day.date)} status`} className="h-11 min-w-[160px] rounded-md border border-input bg-card px-2 text-base text-ink focus:outline-none focus:ring-1 focus:ring-ring">
                                         {statusOptions.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
                                     </select>)}
-                                    {cell(<Input name={`amIn_${day.date}`} type="time" defaultValue={saved?.amIn || ''} aria-label={`${fd(day.date)} AM In`} className="h-11 min-w-[128px] text-base" />)}
-                                    {cell(<Input name={`amOut_${day.date}`} type="time" defaultValue={saved?.amOut || ''} aria-label={`${fd(day.date)} AM Out`} className="h-11 min-w-[128px] text-base" />)}
-                                    {cell(<Input name={`pmIn_${day.date}`} type="time" defaultValue={saved?.pmIn || ''} aria-label={`${fd(day.date)} PM In`} className="h-11 min-w-[128px] text-base" />)}
-                                    {cell(<Input name={`pmOut_${day.date}`} type="time" defaultValue={saved?.pmOut || ''} aria-label={`${fd(day.date)} PM Out`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`amIn_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.amIn || ''} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} AM In (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`amOut_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.amOut || ''} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} AM Out (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`pmIn_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.pmIn || ''} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} PM In (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`pmOut_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.pmOut || ''} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} PM Out (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
                                 </>, day.date);
                             })}
                         </Table>

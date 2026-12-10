@@ -1167,6 +1167,11 @@ export default function App() {
     const rowActions = (...children) => <div className="flex items-center gap-1.5">{children.map((child, i) => <span key={i}>{child}</span>)}</div>;
     const dashboard = () => {
         const active = employees.filter(e => e.status === 'Active').length, pending = db.leaves.filter(l => l.status === 'Pending');
+        const genderCounts = employees.reduce((counts, employee) => {
+            if (employee.status === 'Active' && (employee.sex === 'Male' || employee.sex === 'Female'))
+                counts[employee.sex] += 1;
+            return counts;
+        }, { Male: 0, Female: 0 });
         const workforceCounts = db.types.map((type, index) => ({
             id: type.id,
             label: type.name,
@@ -1205,6 +1210,7 @@ export default function App() {
             stats={stats}
             attendanceCounts={statusCounts}
             activeEmployees={active}
+            genderCounts={genderCounts}
             workforceCounts={workforceCounts}
             pendingLeaves={pendingLeaves}
             recentActivities={recentActivities}

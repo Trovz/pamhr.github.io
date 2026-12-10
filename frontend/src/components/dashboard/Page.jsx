@@ -12,6 +12,7 @@ export default function DashboardPage({
   stats,
   attendanceCounts,
   activeEmployees,
+  genderCounts,
   workforceCounts,
   pendingLeaves,
   recentActivities,
@@ -51,7 +52,7 @@ export default function DashboardPage({
           onViewAll={onViewAllLeave}
         />
         <div className="xl:row-span-2">
-          <AttendanceSummary counts={attendanceCounts} employeeTotal={activeEmployees} />
+          <AttendanceSummary counts={attendanceCounts} employeeTotal={activeEmployees} genderCounts={genderCounts} />
         </div>
         <WorkforceStatusPanel counts={workforceCounts} />
       </div>

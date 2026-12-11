@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { diffAppState } from './stateSync';
+import { fetchAllPages } from './paging';
 
 export { diffAppState } from './stateSync';
 
@@ -21,11 +22,11 @@ const DATA_TABLES = [
 ];
 export async function loadAppState() {
     const [profileResult, ...tableResults] = await Promise.all([
-        supabase.from('app_user_profiles').select('id,auth_user_id,username,role,name,email,last_login').order('id'),
-        ...DATA_TABLES.map(table => {
+        fetchAllPages((from, to) => supabase.from('app_user_profiles').select('id,auth_user_id,username,role,name,email,last_login').order('id').range(from, to)),
+        ...DATA_TABLES.map(table => fetchAllPages((from, to) => {
             const query = supabase.from(table).select('*');
-            return table === 'periodStatus' ? query.order('periodId') : query.order('id');
-        }),
+            return (table === 'periodStatus' ? query.order('periodId') : query.order('id')).range(from, to);
+        })),
     ]);
 
     if (profileResult.error)

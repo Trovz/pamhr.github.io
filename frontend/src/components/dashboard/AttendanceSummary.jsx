@@ -7,7 +7,11 @@ const statusIcons = {
   Absent: { icon: UserX, color: 'text-red-600' },
 };
 
-export default function AttendanceSummary({ counts, employeeTotal }) {
+export default function AttendanceSummary({ counts, employeeTotal, genderCounts }) {
+  const genderTotal = genderCounts.Male + genderCounts.Female;
+  const malePercent = genderTotal ? genderCounts.Male / genderTotal * 100 : 0;
+  const femalePercent = genderTotal ? genderCounts.Female / genderTotal * 100 : 0;
+
   return (
     <DashboardPanel title="Attendance this period">
       <div className="flex flex-1 flex-col justify-center gap-6 p-5">
@@ -31,6 +35,25 @@ export default function AttendanceSummary({ counts, employeeTotal }) {
           );
         })}
         <p className="border-t border-line pt-4 text-xs text-muted">Out of {employeeTotal} active employees</p>
+        <div className="border-t border-line pt-4">
+          <h4 className="mb-3 text-sm font-bold">GAD Gender Ratio</h4>
+          <div className="mb-1.5 flex justify-between text-xs text-muted">
+            <span>Male</span>
+            <span>Female</span>
+          </div>
+          <div
+            aria-label={`Male ${genderCounts.Male}, Female ${genderCounts.Female} among ${genderTotal} active employees`}
+            className="flex h-2 overflow-hidden rounded-full bg-slate-100"
+            role="img"
+          >
+            <span className="h-full bg-blue-500" style={{ width: `${malePercent}%` }} />
+            <span className="h-full bg-pink-500" style={{ width: `${femalePercent}%` }} />
+          </div>
+          <div className="mt-1.5 flex justify-between text-sm font-bold tabular-nums">
+            <span>{genderCounts.Male}</span>
+            <span>{genderCounts.Female}</span>
+          </div>
+        </div>
       </div>
     </DashboardPanel>
   );

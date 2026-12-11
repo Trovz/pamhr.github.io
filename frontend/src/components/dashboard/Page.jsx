@@ -4,7 +4,6 @@ import AttendanceSummary from './AttendanceSummary';
 import DashboardStatCard from './StatCard';
 import PendingLeavePanel from './PendingLeavePanel';
 import RecentActivityPanel from './RecentActivityPanel';
-import WorkforceRatioCards from './WorkforceRatioCards';
 import WorkforceStatusPanel from './WorkforceStatusPanel';
 
 export default function DashboardPage({
@@ -53,15 +52,10 @@ export default function DashboardPage({
           onViewAll={onViewAllLeave}
         />
         <div className="xl:row-span-2">
-          <AttendanceSummary counts={attendanceCounts} employeeTotal={activeEmployees} />
+          <AttendanceSummary counts={attendanceCounts} employeeTotal={activeEmployees} genderCounts={genderCounts} />
         </div>
         <WorkforceStatusPanel counts={workforceCounts} />
       </div>
-      <WorkforceRatioCards
-        activeEmployees={activeEmployees}
-        genderCounts={genderCounts}
-        workforceCounts={workforceCounts}
-      />
       <RecentActivityPanel activities={recentActivities} onViewAll={onViewAudit} />
     </>
   );

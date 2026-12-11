@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcLateDeduction, calcPay, cscLateDays, compareEmployeesByLastName, currentPeriodId, dtrCalendar, dtrRecordComplete, dtrStatus, employeeMayUseLeaveType, ename, isDB, isPermanentEmployee, migrateDtr, mins, periodById, periodForDate, periods, r2, resetIneligibleAnnualLeaveCredits, seed, sortEmployeesByLastName, summarizeDtrDays, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan, missingDtrEmployees } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, cleanCode, newRecoveryCode, newTempPassword, calcLeaveAccrual, calcLateDeduction, calcPay, cscLateDays, compareEmployeesByLastName, currentPeriodId, dtrCalendar, dtrRecordComplete, dtrStatus, dtrTimeTo24, employeeMayUseLeaveType, ename, isDB, isPermanentEmployee, migrateDtr, mins, periodById, periodForDate, periods, r2, resetIneligibleAnnualLeaveCredits, seed, sortEmployeesByLastName, summarizeDtrDays, workdays, autoCreatePayrollDrafts, syncPayrollForDtr, payrollSyncPlan, missingDtrEmployees } from './domain';
 
 const emp = (db, id) => db.employees.find((e) => e.id === id);
 const completeDtrRecord = (db, employee, periodId, id = 1, { absent = 0, lateMin = 0 } = {}) => {
@@ -363,6 +363,14 @@ describe('calcLeaveAccrual', () => {
 describe('helpers', () => {
   it('mins converts HH:MM to minutes', () => {
     expect(mins('08:30')).toBe(510);
+  });
+
+  it('converts 12-hour DTR time input to 24-hour time', () => {
+    expect(dtrTimeTo24('08:30 AM')).toBe('08:30');
+    expect(dtrTimeTo24('12:00 AM')).toBe('00:00');
+    expect(dtrTimeTo24('12:00 PM')).toBe('12:00');
+    expect(dtrTimeTo24('01:15 PM')).toBe('13:15');
+    expect(dtrTimeTo24('13:15 PM')).toBe('');
   });
 
   it('workdays skips weekends and holidays', () => {

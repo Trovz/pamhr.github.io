@@ -64,6 +64,15 @@ export const t12 = (t) => {
     if (!t)
         return '—'; const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 };
+export const dtrTimeTo24 = (time) => {
+    const match = String(time || '').trim().match(/^(0?[1-9]|1[0-2]):([0-5]\d)\s*(AM|PM)$/i);
+    if (!match)
+        return '';
+    let hour = Number(match[1]) % 12;
+    if (match[3].toUpperCase() === 'PM')
+        hour += 12;
+    return `${String(hour).padStart(2, '0')}:${match[2]}`;
+};
 export const mins = (t) => {
     if (!t)
         return 0; const [h, m] = t.split(':').map(Number); return h * 60 + m;

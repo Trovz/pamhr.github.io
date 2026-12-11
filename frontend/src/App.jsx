@@ -25,7 +25,7 @@ import {
 } from './components/ui/table';
 import { Tabs as ShadTabs, TabsList, TabsTrigger } from './components/ui/tabs';
 import { Textarea } from './components/ui/textarea';
-import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, dtrRecordComplete, calcLateDeduction, cscLateDays, compareEmployeesByLastName, dtrCalendar, dtrStatus, DOC_TYPES, ename, employeeMayUseLeaveType, fd, fm, fm0, fdr, ini, calcLeaveAccrual, isAnnualLeaveType, isPermanentEmployee, NAV, nid, periodById, periods, currentPeriodId, r2, resetIneligibleAnnualLeaveCredits, sgName, sortEmployeesByLastName, summarizeDtrDays, todayISO, workdays, } from './domain';
+import { reportHeadcount, reportAttendance, reportPayroll, holidayLocked, resyncDtrForDate, createPayroll, autoCreatePayrollDrafts, syncPayrollForDtr, missingDtrEmployees, dtrRecordComplete, calcLateDeduction, cscLateDays, compareEmployeesByLastName, dtrCalendar, dtrStatus, dtrTimeTo24, DOC_TYPES, ename, employeeMayUseLeaveType, fd, fm, fm0, fdr, ini, calcLeaveAccrual, isAnnualLeaveType, isPermanentEmployee, NAV, nid, periodById, periods, currentPeriodId, r2, resetIneligibleAnnualLeaveCredits, sgName, sortEmployeesByLastName, summarizeDtrDays, todayISO, workdays, } from './domain';
 import { diffAppState, loadAppState, saveAppChanges, updateAppUserRole, supabase } from './data/supabase';
 const classes = (...v) => v.filter(Boolean).join(' ');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -50,12 +50,24 @@ const sanitizeMiddleInitial = (event) => {
 const formatDtrTimeInput = (event) => {
     const input = event.currentTarget;
     const cursor = input.selectionStart ?? input.value.length;
+    const raw = input.value.toUpperCase();
     const digitsBeforeCursor = input.value.slice(0, cursor).replace(/\D/g, '').length;
-    const digits = input.value.replace(/\D/g, '').slice(0, 4);
-    const formatted = digits.length >= 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
+    const digits = raw.replace(/\D/g, '').slice(0, 4);
+    const period = raw.match(/[AP]\s*M?/i)?.[0].replace(/\s/g, '') || '';
+    const formattedTime = digits.length >= 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
+    const formatted = digits.length === 4 && period ? `${formattedTime} ${period}` : formattedTime;
     input.value = formatted;
-    const nextCursor = Math.min(formatted.length, digitsBeforeCursor + (digitsBeforeCursor >= 2 ? 1 : 0));
+    const periodIndex = raw.search(/[AP]/i);
+    const nextCursor = periodIndex >= 0 && cursor > periodIndex
+        ? formatted.length
+        : Math.min(formatted.length, digitsBeforeCursor + (digitsBeforeCursor >= 2 ? 1 : 0));
     input.setSelectionRange(nextCursor, nextCursor);
+};
+const dtrTimeTo12 = (time) => {
+    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time || ''))
+        return '';
+    const [hour, minute] = time.split(':').map(Number);
+    return `${String((hour % 12) || 12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
 };
 const recordLabel = (t) => { const w = String(t || '').replace(/([a-z])([A-Z])/g, '$1 $2').split(' '); return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' '); };
 const stampFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -790,10 +802,10 @@ export default function App() {
             const days = dtrCalendar(db, period).filter(day => day.kind === 'Workday').map(({ date }) => ({
                 date,
                 status: String(f[`status_${date}`] || ''),
-                amIn: String(f[`amIn_${date}`] || ''),
-                amOut: String(f[`amOut_${date}`] || ''),
-                pmIn: String(f[`pmIn_${date}`] || ''),
-                pmOut: String(f[`pmOut_${date}`] || ''),
+                amIn: dtrTimeTo24(String(f[`amIn_${date}`] || '')),
+                amOut: dtrTimeTo24(String(f[`amOut_${date}`] || '')),
+                pmIn: dtrTimeTo24(String(f[`pmIn_${date}`] || '')),
+                pmOut: dtrTimeTo24(String(f[`pmOut_${date}`] || '')),
             }));
             const summary = summarizeDtrDays(db, dtrEmployee, period, days);
             if (summary.error)
@@ -1685,10 +1697,10 @@ export default function App() {
             const days = dtrCalendar(db, period).filter(day => day.kind === 'Workday').map(({ date }) => ({
                 date,
                 status: String(data.get(`status_${date}`) || ''),
-                amIn: String(data.get(`amIn_${date}`) || ''),
-                amOut: String(data.get(`amOut_${date}`) || ''),
-                pmIn: String(data.get(`pmIn_${date}`) || ''),
-                pmOut: String(data.get(`pmOut_${date}`) || ''),
+                amIn: dtrTimeTo24(String(data.get(`amIn_${date}`) || '')),
+                amOut: dtrTimeTo24(String(data.get(`amOut_${date}`) || '')),
+                pmIn: dtrTimeTo24(String(data.get(`pmIn_${date}`) || '')),
+                pmOut: dtrTimeTo24(String(data.get(`pmOut_${date}`) || '')),
             }));
             const summary = summarizeDtrDays(db, dtrEmployee, period, days);
             if (summary.error)
@@ -1797,7 +1809,7 @@ export default function App() {
                         </Field>
                     </div>
                     {record && !record.days?.length && <Notice kind="warning">This summary-only record currently has {record.present} present days, {record.absent} absent days, and {Math.floor(record.lateMin / 60)} h {record.lateMin % 60} m late. Enter every workday below to replace those totals with dated entries.</Notice>}
-                    <Notice>All dates are shown, including weekends. Rest days and holidays are not counted as workdays. Enter times in 24-hour HH:MM format (for example, 13:00 for 1 PM). Time fields are disabled for Absent days. Leave is available only for dates covered by an approved leave request.</Notice>
+                    <Notice>All dates are shown, including weekends. Rest days and holidays are not counted as workdays. Enter times in 12-hour format, such as 08:00 AM or 01:00 PM. Time fields are disabled for Absent days. Leave is available only for dates covered by an approved leave request.</Notice>
                     <div className="max-h-[55vh] overflow-auto rounded border border-line">
                         <Table headers={['Date', 'Day', 'Status', 'AM In', 'AM Out', 'PM In', 'PM Out']}>
                             {calendar.map(day => {
@@ -1821,10 +1833,10 @@ export default function App() {
                                     {cell(<select name={`status_${day.date}`} defaultValue={saved?.status || (approvedLeave ? 'Leave' : 'Unselected')} aria-label={`${fd(day.date)} status`} className="h-11 min-w-[160px] rounded-md border border-input bg-card px-2 text-base text-ink focus:outline-none focus:ring-1 focus:ring-ring">
                                         {statusOptions.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
                                     </select>)}
-                                    {cell(<Input name={`amIn_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.amIn || ''} onChange={formatDtrTimeInput} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} AM In (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
-                                    {cell(<Input name={`amOut_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.amOut || ''} onChange={formatDtrTimeInput} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} AM Out (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
-                                    {cell(<Input name={`pmIn_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.pmIn || ''} onChange={formatDtrTimeInput} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} PM In (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
-                                    {cell(<Input name={`pmOut_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.pmOut || ''} onChange={formatDtrTimeInput} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} PM Out (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`amIn_${day.date}`} type="text" placeholder="HH:MM AM" maxLength={8} pattern="(?:0[1-9]|1[0-2]):[0-5][0-9] [AP]M" defaultValue={dtrTimeTo12(saved?.amIn || '')} onChange={formatDtrTimeInput} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} AM In (12-hour format)`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`amOut_${day.date}`} type="text" placeholder="HH:MM AM" maxLength={8} pattern="(?:0[1-9]|1[0-2]):[0-5][0-9] [AP]M" defaultValue={dtrTimeTo12(saved?.amOut || '')} onChange={formatDtrTimeInput} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} AM Out (12-hour format)`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`pmIn_${day.date}`} type="text" placeholder="HH:MM PM" maxLength={8} pattern="(?:0[1-9]|1[0-2]):[0-5][0-9] [AP]M" defaultValue={dtrTimeTo12(saved?.pmIn || '')} onChange={formatDtrTimeInput} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} PM In (12-hour format)`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`pmOut_${day.date}`} type="text" placeholder="HH:MM PM" maxLength={8} pattern="(?:0[1-9]|1[0-2]):[0-5][0-9] [AP]M" defaultValue={dtrTimeTo12(saved?.pmOut || '')} onChange={formatDtrTimeInput} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} PM Out (12-hour format)`} className="h-11 min-w-[128px] text-base" />)}
                                 </>, day.date);
                             })}
                         </Table>

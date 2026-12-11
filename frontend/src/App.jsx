@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-    ArrowDownUp, BarChart3, Briefcase, Building2, CalendarCheck, CalendarDays, Check, CheckCircle, CircleAlert, CircleDollarSign, Clock, Copy, Database, Eye, EyeOff, Filter, FolderOpen,
+    ArrowDownUp, BarChart3, Bell, Briefcase, Building2, CalendarCheck, CalendarDays, Check, CheckCircle, CircleAlert, CircleDollarSign, Clock, Copy, Database, Eye, EyeOff, Filter, FolderOpen,
     Info, LayoutDashboard, List, Lock, LogIn, LogOut, PanelLeftClose, PanelLeftOpen, Pencil, ScrollText, Settings, ShieldCheck,
-    Plus, Printer, RefreshCw, RotateCcw, Trash2, TriangleAlert, UserRound, Users, WalletCards, X,
+    Plus, Printer, RefreshCw, RotateCcw, Trash2, TriangleAlert, Upload, UserRound, Users, WalletCards, X,
 } from 'lucide-react';
 import lguLogo from './assets/lgu_logo.png';
 import DashboardPage from './components/dashboard/Page';
@@ -1270,7 +1270,6 @@ export default function App() {
             workforceCounts={workforceCounts}
             pendingLeaves={pendingLeaves}
             recentActivities={recentActivities}
-            onAddEmployee={() => open('employee')}
             onViewAllLeave={() => go('leave')}
             onReviewLeave={id => open('review', id)}
             onViewAudit={() => go('settings', 'audit')}
@@ -2020,18 +2019,41 @@ export default function App() {
         </div>;
     const content = page === 'dashboard' ? dashboard() : page === 'employees' ? (employeeId ? profile() : employeeList()) : page === 'leave' ? leavePage() : page === 'dtr' ? dtrPage() : page === 'payroll' ? payrollPage() : page === 'reports' ? reportsPage() : page === 'account' ? accountPage() : settingsPage();
     return <>
-        <div className={classes('min-h-screen md:grid', collapsed ? 'md:grid-cols-[76px_minmax(0,1fr)]' : 'md:grid-cols-[250px_minmax(0,1fr)]')}>
+        <div className={classes('min-h-screen md:grid md:grid-rows-[68px_minmax(0,1fr)]', collapsed ? 'md:grid-cols-[76px_minmax(0,1fr)]' : 'md:grid-cols-[250px_minmax(0,1fr)]')}>
             {mobileNav && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setMobileNav(false)} />}
-            <aside className={classes('sidebar-ink fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-line bg-side px-3 py-5 transition-transform md:sticky md:top-0 md:h-screen md:w-auto md:translate-x-0', mobileNav ? 'translate-x-0' : '-translate-x-full', collapsed && 'md:px-2')}>
-                <div className={classes('mb-6 flex items-center gap-2 px-2', collapsed && 'md:flex-col md:items-center md:gap-3 md:px-0')}><img src={lguLogo} alt="LGU Pamplona seal" className={classes('h-10 w-10 shrink-0 rounded-full bg-white object-contain p-0.5', collapsed && 'md:hidden')} /><div className={classes('min-w-0 flex-1', collapsed && 'md:hidden')}><b className="block text-xl">PamHR</b><small className="sidebar-muted block text-balance text-xs">LGU Pamplona, Camarines Sur</small></div><ShadButton variant="ghost" size="icon" className="sidebar-toggle rounded border p-2 md:hidden" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X className="h-5 w-5" /></ShadButton><ShadButton variant="ghost" size="icon" className="sidebar-toggle hidden rounded border p-2 md:block" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand' : 'Collapse'} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}</ShadButton></div>
+            <header className="sticky top-0 z-30 flex min-w-0 items-center justify-between gap-2 border-b border-line bg-card px-3 shadow-sm sm:px-5 md:col-span-2 md:row-start-1 md:px-6">
+                <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                    <ShadButton type="button" variant="outline" size="icon" onClick={() => setMobileNav(true)} aria-label="Open navigation" className="shrink-0 p-2 md:hidden"><span className="block h-0.5 w-5 bg-ink" /><span className="my-1 block h-0.5 w-5 bg-ink" /><span className="block h-0.5 w-5 bg-ink" /></ShadButton>
+                    <img src={lguLogo} alt="LGU Pamplona seal" className="h-9 w-9 shrink-0 rounded-full bg-white object-contain p-0.5" />
+                    <div className="min-w-0">
+                        <b className="block truncate text-base leading-tight sm:text-lg">LGU-HRIS</b>
+                        <small className="hidden text-xs text-muted sm:block">Human Resource Information System</small>
+                    </div>
+                    <ShadButton variant="ghost" size="icon" className="sidebar-toggle ml-1 hidden rounded border p-2 md:inline-flex" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}</ShadButton>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+                    <Button tone="primary" onClick={() => open('employee')} aria-label="Add Employee" className="px-2 sm:px-3"><Plus aria-hidden="true" className="h-4 w-4" /><span className="hidden sm:inline">Add Employee</span></Button>
+                    <Button onClick={() => go('dtr')} aria-label="Upload DTR" className="hidden px-2 sm:inline-flex sm:px-3"><Upload aria-hidden="true" className="h-4 w-4" /><span className="hidden md:inline">Upload DTR</span></Button>
+                    <span className="h-7 w-px bg-line" aria-hidden="true" />
+                    <ShadButton type="button" variant="ghost" size="icon" aria-label={`Pending leave requests: ${db.leaves.filter(leave => leave.status === 'Pending').length}`} title="Pending leave requests" onClick={() => go('leave')} className="relative shrink-0">
+                        <Bell aria-hidden="true" className="h-5 w-5" />
+                        {db.leaves.filter(leave => leave.status === 'Pending').length > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white">{db.leaves.filter(leave => leave.status === 'Pending').length}</span>}
+                    </ShadButton>
+                    <ShadButton type="button" variant="ghost" onClick={() => go('account')} aria-label={`Account: ${activeUser.name}`} className="flex h-auto shrink-0 items-center gap-2 px-1.5 py-1.5 sm:px-2">
+                        <span className="avatar h-8 w-8">{activeUser.name.split(' ').map(word => word[0]).join('').slice(0, 2)}</span>
+                        <span className="hidden min-w-0 text-left lg:block"><b className="block max-w-28 truncate text-xs leading-tight">{activeUser.name}</b><small className="text-muted">{activeUser.role === 'Administrator' ? 'HR Admin' : activeUser.role}</small></span>
+                    </ShadButton>
+                </div>
+            </header>
+            <aside className={classes('sidebar-ink fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-line bg-side px-3 py-5 transition-transform md:sticky md:top-[68px] md:row-start-2 md:h-[calc(100vh-68px)] md:w-auto md:translate-x-0', mobileNav ? 'translate-x-0' : '-translate-x-full', collapsed && 'md:px-2')}>
+                <div className={classes('mb-6 flex items-center justify-end gap-2 px-2', collapsed && 'md:flex-col md:items-center md:gap-3 md:px-0')}><ShadButton variant="ghost" size="icon" className="sidebar-toggle rounded border p-2 md:hidden" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X className="h-5 w-5" /></ShadButton></div>
                 <nav aria-label="Main" className="grid gap-1">{NAV.map(([key, label]) => {
                     const Icon = icons[key];
                     return <ShadButton key={key} type="button" variant="ghost" title={collapsed ? label : undefined} aria-label={label} aria-current={page === key ? 'page' : undefined} onClick={() => go(key)} className={classes('sidebar-nav-link w-full justify-start gap-3 rounded px-3 py-3 text-left text-sm font-medium', page === key && 'sidebar-nav-link-active', collapsed && 'md:justify-center md:px-2')}><Icon className="h-5 w-5 shrink-0" /><span className={collapsed ? 'md:hidden' : ''}>{label}</span></ShadButton>;
                 })}</nav>
                 <div className={classes('sidebar-footer mt-auto flex items-center gap-3 border-t px-2 pt-4', collapsed && 'md:flex-col md:gap-2 md:px-0')}><span className="avatar">{activeUser.name.split(' ').map((w) => w[0]).join('')}</span><div className={classes('min-w-0 flex-1', collapsed && 'md:hidden')}><b className="block truncate text-sm">{activeUser.name}</b><small className="sidebar-muted text-xs">{activeUser.role}</small></div><ShadButton type="button" variant="ghost" onClick={() => confirm('logout')} aria-label="Sign out" title={collapsed ? 'Sign out' : undefined} className={classes('sidebar-signout h-auto min-w-0 gap-1.5 px-0 py-0 text-xs font-semibold hover:bg-transparent', collapsed && 'md:rounded md:p-2')}><LogOut className={collapsed ? 'h-3.5 w-3.5 md:h-5 md:w-5' : 'h-3.5 w-3.5'} aria-hidden="true" /><span className={collapsed ? 'md:hidden' : ''}>Sign out</span></ShadButton></div>
             </aside>
-            <ShadButton type="button" variant="outline" size="icon" onClick={() => setMobileNav(true)} aria-label="Open navigation" className="fixed left-3 top-3 z-20 border-line bg-card p-2 md:hidden"><span className="block h-0.5 w-5 bg-ink" /><span className="my-1 block h-0.5 w-5 bg-ink" /><span className="block h-0.5 w-5 bg-ink" /></ShadButton>
-            <main className="min-w-0 px-4 pb-10 pt-16 sm:px-6 md:px-8 md:pt-7">{content}</main>
+            <main className="min-w-0 px-4 pb-10 pt-6 sm:px-6 md:col-start-2 md:row-start-2 md:px-8 md:pt-7">{content}</main>
         </div>
         <NotificationContainer notifications={toasts} />
         {renderModal()}

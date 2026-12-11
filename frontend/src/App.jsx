@@ -47,6 +47,16 @@ const sanitizeMiddleInitial = (event) => {
     const initial = value.match(/\p{L}/u)?.[0];
     event.currentTarget.value = initial ? `${initial.toUpperCase()}${value.includes('.') ? '.' : ''}` : '';
 };
+const formatDtrTimeInput = (event) => {
+    const input = event.currentTarget;
+    const cursor = input.selectionStart ?? input.value.length;
+    const digitsBeforeCursor = input.value.slice(0, cursor).replace(/\D/g, '').length;
+    const digits = input.value.replace(/\D/g, '').slice(0, 4);
+    const formatted = digits.length >= 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
+    input.value = formatted;
+    const nextCursor = Math.min(formatted.length, digitsBeforeCursor + (digitsBeforeCursor >= 2 ? 1 : 0));
+    input.setSelectionRange(nextCursor, nextCursor);
+};
 const recordLabel = (t) => { const w = String(t || '').replace(/([a-z])([A-Z])/g, '$1 $2').split(' '); return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' '); };
 const stampFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 function getErrorMessage(error, fallback) {
@@ -1811,10 +1821,10 @@ export default function App() {
                                     {cell(<select name={`status_${day.date}`} defaultValue={saved?.status || (approvedLeave ? 'Leave' : 'Unselected')} aria-label={`${fd(day.date)} status`} className="h-11 min-w-[160px] rounded-md border border-input bg-card px-2 text-base text-ink focus:outline-none focus:ring-1 focus:ring-ring">
                                         {statusOptions.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
                                     </select>)}
-                                    {cell(<Input name={`amIn_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.amIn || ''} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} AM In (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
-                                    {cell(<Input name={`amOut_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.amOut || ''} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} AM Out (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
-                                    {cell(<Input name={`pmIn_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.pmIn || ''} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} PM In (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
-                                    {cell(<Input name={`pmOut_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.pmOut || ''} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} PM Out (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`amIn_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.amIn || ''} onChange={formatDtrTimeInput} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} AM In (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`amOut_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.amOut || ''} onChange={formatDtrTimeInput} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} AM Out (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`pmIn_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.pmIn || ''} onChange={formatDtrTimeInput} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} PM In (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
+                                    {cell(<Input name={`pmOut_${day.date}`} type="text" placeholder="HH:MM" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" defaultValue={saved?.pmOut || ''} onChange={formatDtrTimeInput} disabled={saved?.status === 'Absent'} aria-label={`${fd(day.date)} PM Out (24-hour format)`} className="h-11 min-w-[128px] text-base" />)}
                                 </>, day.date);
                             })}
                         </Table>
